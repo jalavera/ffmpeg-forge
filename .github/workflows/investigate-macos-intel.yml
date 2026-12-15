@@ -45,32 +45,34 @@ jobs:
 
           p = Path("FFmpegForge.command")
           s = p.read_text()
-          replacements = [
-              ("Apple Silicon: M1 to M5 and later", "Intel x86_64"),
-              ("native Apple Silicon build", "native Intel x86_64 build"),
-              ('/opt/homebrew/bin:/opt/homebrew/sbin:/opt/X11/bin:', '/usr/local/bin:/usr/local/sbin:/opt/X11/bin:'),
-              ('if [ "$(uname -m)" != "arm64" ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != "1" ]; then',
-               'if [ "$(uname -m)" != "x86_64" ]; then'),
-              ('This edition of FFmpeg Forge is for Macs with Apple Silicon (M1 to M5 and later). This Mac has an Intel processor.',
-               'This edition of FFmpeg Forge is for Intel x86_64 Macs.'),
-              ('for m in /opt/homebrew/bin/mono', 'for m in /usr/local/bin/mono'),
-              ('if file -L "$MONO" 2>/dev/null | grep -q "x86_64" && ! file -L "$MONO" | grep -q "arm64"; then',
-               'if ! file -L "$MONO" 2>/dev/null | grep -q "x86_64"; then'),
-              ('The Mono found ($MONO) is an Intel build: it cannot load the Apple Silicon libraries. Install the native one:',
-               'The Mono found ($MONO) is not an Intel x86_64 build. Install the Intel version:'),
-              ('# 3. FFmpeg: native Apple Silicon build from Homebrew (ffmpeg + ffprobe)',
-               '# 3. FFmpeg: native Intel x86_64 build from Homebrew (ffmpeg + ffprobe)'),
-              ('/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'),
-              ('/opt/homebrew/bin/ffprobe', '/usr/local/bin/ffprobe'),
-              ('native Apple Silicon FFmpeg', 'native Intel FFmpeg'),
-              ('/opt/X11/lib:/opt/homebrew/lib:/opt/homebrew/opt/mono-libgdiplus/lib:/usr/local/lib:/usr/lib',
-               '/opt/X11/lib:/usr/local/lib:/usr/local/opt/mono-libgdiplus/lib:/usr/lib'),
-          ]
-          for old, new in replacements:
-              if old not in s:
-                  raise SystemExit(f"Expected launcher text not found: {old}")
-              s = s.replace(old, new)
+
+          # Convert all Homebrew ARM-prefix paths to the Intel Homebrew prefix.
+          s = s.replace("/opt/homebrew", "/usr/local")
+
+          # Require a genuine Intel process, not merely an ARM-capable host.
+          old_arch = 'if [ "$(uname -m)" != "arm64" ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != "1" ]; then'
+          if old_arch not in s:
+              raise SystemExit("Could not locate the upstream architecture guard")
+          s = s.replace(old_arch, 'if [ "$(uname -m)" != "x86_64" ]; then', 1)
+
+          # The upstream launcher rejects Intel Mono; invert that check to require x86_64.
+          old_mono = 'if file -L "$MONO" 2>/dev/null | grep -q "x86_64" && ! file -L "$MONO" | grep -q "arm64"; then'
+          if old_mono not in s:
+              raise SystemExit("Could not locate the upstream Mono architecture check")
+          s = s.replace(old_mono, 'if ! file -L "$MONO" 2>/dev/null | grep -q "x86_64"; then', 1)
+
+          s = s.replace("Apple Silicon", "Intel x86_64")
+          s = s.replace("M1 to M5 and later", "Intel processors")
+          s = s.replace("native Intel x86_64 build", "native Intel x86_64 build")
+          s = s.replace("This Mac has an Intel processor.", "This Mac is not running as Intel x86_64.")
+          s = s.replace("is an Intel build: it cannot load the Intel x86_64 libraries. Install the native one:",
+                        "is not an Intel x86_64 build. Install the Intel version:")
           p.write_text(s)
+
+          if "/opt/homebrew" in s:
+              raise SystemExit("ARM Homebrew path remains in launcher")
+          if "Apple Silicon" in s:
+              raise SystemExit("Apple Silicon-only wording remains in launcher")
 
           for name in ("FFmpeg Forge.app/Contents/Info.plist", "Forge Downloader.app/Contents/Info.plist"):
               path = Path(name)
