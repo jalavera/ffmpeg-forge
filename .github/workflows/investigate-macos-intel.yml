@@ -127,7 +127,14 @@ jobs:
           plutil -lint "$APP/Forge Downloader.app/Contents/Info.plist"
           grep -q 'x86_64' "$APP/FFmpegForge.command"
           ! grep -q '/opt/homebrew' "$APP/FFmpegForge.command"
-          (cd dist && zip -qr FFmpegForge-4.2-macOS-Intel-experimental.zip FFmpegForge-4.2-macOS-Intel)
+          # ZIP must preserve runnable macOS app entry points: set executable bits explicitly.
+          chmod 755 "$APP/FFmpegForge.command"
+          chmod 755 "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
+          chmod 755 "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
+          test -x "$APP/FFmpegForge.command"
+          test -x "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
+          test -x "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
+          (cd dist && zip -qry FFmpegForge-4.2-macOS-Intel-experimental.zip FFmpegForge-4.2-macOS-Intel)
           shasum -a 256 dist/FFmpegForge-4.2-macOS-Intel-experimental.zip
 
       - name: Upload experimental Intel package
