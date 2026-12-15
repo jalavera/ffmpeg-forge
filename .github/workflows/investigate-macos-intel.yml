@@ -1,0 +1,75 @@
+name: Investigate macOS Intel build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    # Intel-hosted macOS runner: validates the target architecture directly.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - name: Check host architecture
+        run: |
+          uname -a
+          uname -m
+          sw_vers
+
+      - name: Download official Apple Silicon package
+        run: |
+          set -euo pipefail
+          mkdir -p investigation/arm64
+          curl --fail --location --retry 3 \
+            "https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" \
+            -o /tmp/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar
+          shasum -a 256 /tmp/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar
+          brew install unar
+          unar -o investigation/arm64 /tmp/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar
+          find investigation/arm64 -type f -maxdepth 5 -print
+          while IFS= read -r -d '' f; do
+            echo "===== $f"
+            file "$f" || true
+            if file "$f" | grep -q 'Mach-O'; then
+              lipo -info "$f" || true
+              otool -L "$f" || true
+            fi
+          done < <(find investigation/arm64 -type f -print0)
+
+      - name: Build upstream application on Intel macOS
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop.git upstream
+          brew install mono dotnet
+          cd upstream
+          ./build.sh ../FFmpegForge.exe
+          file ../FFmpegForge.exe
+          shasum -a 256 ../FFmpegForge.exe
+
+      - name: Save investigation report
+        if: always()
+        run: |
+          {
+            echo "Host: $(uname -m)"
+            echo
+            echo "ARM64 archive inventory:"
+            find investigation/arm64 -type f -maxdepth 5 -print 2>/dev/null || true
+            echo
+            echo "Build output:"
+            file FFmpegForge.exe 2>/dev/null || true
+          } > investigation-report.txt
+
+      - name: Upload investigation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel-investigation
+          path: |
+            investigation/
+            investigation-report.txt
+            FFmpegForge.exe
+          if-no-files-found: warn
