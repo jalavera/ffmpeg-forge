@@ -53,7 +53,6 @@ jobs:
                'if [ "$(uname -m)" != "x86_64" ]; then'),
               ('This edition of FFmpeg Forge is for Macs with Apple Silicon (M1 to M5 and later). This Mac has an Intel processor.',
                'This edition of FFmpeg Forge is for Intel x86_64 Macs.'),
-              ('# 1. Mono (native Apple Silicon build from Homebrew first)', '# 1. Mono (native Intel x86_64 build)'),
               ('for m in /opt/homebrew/bin/mono', 'for m in /usr/local/bin/mono'),
               ('if file -L "$MONO" 2>/dev/null | grep -q "x86_64" && ! file -L "$MONO" | grep -q "arm64"; then',
                'if ! file -L "$MONO" 2>/dev/null | grep -q "x86_64"; then'),
