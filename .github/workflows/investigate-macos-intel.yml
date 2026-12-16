@@ -84,8 +84,8 @@ jobs:
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/ffmpeg-lib"
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffprobe" "$APP/Runtime/ffmpeg-lib"
           chmod 755 "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/bin/ffprobe"
-          "$APP/Runtime/bin/ffmpeg" -version | head -n 1
-          "$APP/Runtime/bin/ffprobe" -version | head -n 1
+          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/usr/local/lib" "$APP/Runtime/bin/ffmpeg" -version | head -n 1
+          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/usr/local/lib" "$APP/Runtime/bin/ffprobe" -version | head -n 1
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
           test -x "$APP/Runtime/bin/ffmpeg"
           test -x "$APP/Runtime/bin/ffprobe"
