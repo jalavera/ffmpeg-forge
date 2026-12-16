@@ -45,7 +45,7 @@ if old_install not in s:
     raise SystemExit("Could not locate dependency installer block")
 s = s.replace(old_install, new_install, 1)
 s = s.replace("install Mono, libgdiplus, FFmpeg and XQuartz with Homebrew",
-              "install FFmpeg and XQuartz with Homebrew")
+              "install XQuartz with Homebrew")
 # Remove any upstream fallback assignment; the bundled path is set in mono_block.
 s = "\n".join(
     line for line in s.splitlines()
@@ -59,7 +59,7 @@ s = s.replace(
     fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/lib"',
     1,
 )
- s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
+s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
 old_ffmpeg = """# 3. FFmpeg: native Intel x86_64 build from Homebrew (ffmpeg + ffprobe)
 if [ -x /opt/homebrew/bin/ffmpeg ] && [ -x /opt/homebrew/bin/ffprobe ]; then
   export FORGE_FFMPEG=/opt/homebrew/bin/ffmpeg
