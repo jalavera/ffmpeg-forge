@@ -30,11 +30,11 @@ fi
 export MONO_PREFIX
 export MONO_CFG_DIR="$MONO_PREFIX/etc"
 export MONO_GAC_PREFIX="$MONO_PREFIX"
-export PATH="$MONO_PREFIX/bin:$PATH"
+export PATH="$HERE/Runtime/bin:$MONO_PREFIX/bin:$PATH"
 # The stock macOS WinForms backend uses Carbon and is not usable by 64-bit Mono.
 # Force the X11 backend; the bundled libgdiplus is built with MacPorts +x11.
 export MONO_MWF_MAC_FORCE_X11=1
-export DYLD_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"
+export DYLD_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"
 
 """
 s = s[:start] + mono_block + s[end:]
@@ -56,7 +56,7 @@ if fallback_anchor not in s:
     raise SystemExit("Could not locate bundled DYLD library path")
 s = s.replace(
     fallback_anchor,
-    fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"',
+    fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/lib"',
     1,
 )
 s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
@@ -76,22 +76,21 @@ for relative in (
 readme = """FFmpeg Forge 4.2 — macOS Intel x86_64 (experimental)
 ===================================================
 
-Mono 6.12.0 is bundled inside Runtime/Mono.framework. Homebrew is not needed
-to install Mono or libgdiplus.
+Mono 6.12.0, FFmpeg and ffprobe are bundled inside Runtime. Homebrew is not needed
+to install these components.
 
 Requirements:
   - Intel Mac (x86_64), macOS 14 or newer
   - XQuartz (required by the upstream Windows Forms/X11 interface)
-  - FFmpeg and ffprobe (Homebrew can install these with: brew install ffmpeg)
 
 First start:
   1. Install XQuartz from https://www.xquartz.org and log out/in once.
-  2. Install FFmpeg, or configure an existing FFmpeg location in the app.
+  2. FFmpeg and ffprobe are supplied in Runtime/bin.
   3. Remove quarantine if macOS blocks the downloaded folder:
      xattr -dr com.apple.quarantine /path/to/FFmpegForge-4.2-macOS-Intel
   4. Open FFmpeg Forge.app.
 
---install-deps installs only FFmpeg and XQuartz; Mono is already bundled.
+--install-deps installs only XQuartz; Mono, FFmpeg and ffprobe are bundled.
 
 This is an experimental Intel adaptation, not an upstream-supported build.
 The bundled Mono framework is Intel x86_64. Windows Forms is forced onto the
