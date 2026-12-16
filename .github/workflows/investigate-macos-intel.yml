@@ -3,7 +3,8 @@ name: Build self-contained macOS Intel package
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -24,22 +25,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p incoming
-          curl --fail --location --retry 3 \
-            "https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" \
-            -o /tmp/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar
-          curl --fail --location --retry 3 \
-            "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" \
-            -o /tmp/MonoFramework-MDK-6.12.0.206.pkg
-          shasum -a 256 /tmp/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar /tmp/MonoFramework-MDK-6.12.0.206.pkg
+          curl --fail --location --retry 3 "https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" -o /tmp/FFmpegForge.rar
+          curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
+          shasum -a 256 /tmp/FFmpegForge.rar /tmp/MonoFramework.pkg
           brew install unar
-          unar -o incoming /tmp/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar
-          test -f "incoming/FFmpegForge/FFmpegForge.exe"
-          test -f "incoming/FFmpegForge/FFmpegForge.command"
-          sudo installer -pkg /tmp/MonoFramework-MDK-6.12.0.206.pkg -target /
+          unar -o incoming /tmp/FFmpegForge.rar
+          test -f incoming/FFmpegForge/FFmpegForge.exe
+          test -f incoming/FFmpegForge/FFmpegForge.command
+          sudo installer -pkg /tmp/MonoFramework.pkg -target /
           test -x /Library/Frameworks/Mono.framework/Versions/Current/bin/mono
           /Library/Frameworks/Mono.framework/Versions/Current/bin/mono --version
 
-      - name: Bundle Mono framework and adapt Intel launcher
+      - name: Bundle Mono framework
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -49,108 +46,14 @@ jobs:
           ditto /Library/Frameworks/Mono.framework "$APP/Runtime/Mono.framework"
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
           test -x "$RUNTIME/bin/mono"
-          # The official Mono macOS framework must carry the graphics bridge used by WinForms.
           GDIPLUS="$(find "$APP/Runtime/Mono.framework" -name 'libgdiplus*.dylib' -print -quit)"
           if [ -z "$GDIPLUS" ]; then
-            echo "The official Mono package did not contain libgdiplus; refusing to publish an incomplete bundle."
+            echo "Mono package lacks libgdiplus; refusing incomplete bundle."
             exit 1
           fi
-          file "$RUNTIME/bin/mono"
+          file "$RUNTIME/bin/mono" | grep -q x86_64
           file "$GDIPLUS"
-          file "$RUNTIME/bin/mono" | grep -q 'x86_64'
-
-          cd "$APP"
-          python3 <<'PY'
-          from pathlib import Path
-          import plistlib
-
-          p = Path("FFmpegForge.command")
-          s = p.read_text()
-          s = s.replace("Apple Silicon", "Intel x86_64")
-          s = s.replace("M1 to M5 and later", "Intel processors")
-          old_arch = 'if [ "$(uname -m)" != "arm64" ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != "1" ]; then'
-          if old_arch not in s:
-              raise SystemExit("Could not locate upstream architecture guard")
-          s = s.replace(old_arch, 'if [ "$(uname -m)" != "x86_64" ]; then', 1)
-
-          # Use the Mono framework shipped inside this folder; never search for or install system Mono.
-          start = s.index("# 1. Mono")
-          end = s.index("# 2. XQuartz", start)
-          mono_block = """# 1. Bundled Mono runtime (Intel x86_64)
-          MONO_PREFIX="$HERE/Runtime/Mono.framework/Versions/Current"
-          MONO="$MONO_PREFIX/bin/mono"
-          if [ ! -x "$MONO" ]; then
-            alert "The bundled Mono runtime is missing or incomplete. Re-download the FFmpeg Forge Intel package."
-            exit 1
-          fi
-          if ! file -L "$MONO" 2>/dev/null | grep -q "x86_64"; then
-            alert "The bundled Mono runtime is not an Intel x86_64 build."
-            exit 1
-          fi
-          export MONO_PREFIX
-          export MONO_CFG_DIR="$MONO_PREFIX/etc"
-          export MONO_GAC_PREFIX="$MONO_PREFIX"
-          export PATH="$MONO_PREFIX/bin:$PATH"
-
-          """
-          s = s[:start] + mono_block + s[end:]
-
-          # Make --install-deps independent of Mono; XQuartz and FFmpeg remain optional external tools.
-          old_install = '''  brew install mono mono-libgdiplus ffmpeg || return 1
-  brew install --cask xquartz || return 1'''
-          new_install = '''  brew install ffmpeg || return 1
-  brew install --cask xquartz || return 1'''
-          if old_install not in s:
-              raise SystemExit("Could not locate dependency installer block")
-          s = s.replace(old_install, new_install, 1)
-          s = s.replace("install Mono, libgdiplus, FFmpeg and XQuartz with Homebrew",
-                        "install FFmpeg and XQuartz with Homebrew")
-          s = s.replace("DYLD_FALLBACK_LIBRARY_PATH=\"/opt/X11/lib:/usr/local/lib:/usr/local/opt/mono-libgdiplus/lib:/usr/local/lib:/usr/lib\"",
-                        'DYLD_FALLBACK_LIBRARY_PATH="$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"')
-          s = s.replace('export DYLD_FALLBACK_LIBRARY_PATH=', 'export DYLD_FALLBACK_LIBRARY_PATH=')
-          s = s.replace('native Intel x86_64 build from Homebrew first', 'bundled Intel x86_64 runtime')
-          if "/opt/homebrew" in s or "brew install mono" in s or "mono-libgdiplus" in s:
-              raise SystemExit("Launcher still contains an external Mono/Homebrew dependency")
-          p.write_text(s)
-
-          for name in ("FFmpeg Forge.app/Contents/Info.plist", "Forge Downloader.app/Contents/Info.plist"):
-              path = Path(name)
-              data = plistlib.loads(path.read_bytes())
-              data["LSArchitecturePriority"] = ["x86_64"]
-              path.write_bytes(plistlib.dumps(data))
-
-          Path("README-INTEL-SELF-CONTAINED.txt").write_text("""FFmpeg Forge 4.2 — macOS Intel x86_64 (experimental)
-          ===================================================
-
-          Mono 6.12.0 is bundled inside Runtime/Mono.framework. The application does not
-          require Homebrew to install Mono or libgdiplus.
-
-          Requirements:
-            - Intel Mac (x86_64), macOS 14 or newer
-            - XQuartz (required by the upstream Windows Forms/X11 interface)
-            - FFmpeg and ffprobe (Homebrew can install these with: brew install ffmpeg)
-
-          First start:
-            1. Install XQuartz from https://www.xquartz.org and log out/in once.
-            2. Install FFmpeg, or configure an existing FFmpeg location in the app.
-            3. Remove quarantine if macOS blocks the downloaded folder:
-               xattr -dr com.apple.quarantine /path/to/FFmpegForge-4.2-macOS-Intel
-            4. Open FFmpeg Forge.app.
-
-          --install-deps now installs only FFmpeg and XQuartz; Mono is already bundled.
-
-          Important:
-            - This is an experimental Intel adaptation, not an upstream-supported build.
-            - The bundled Mono framework and libgdiplus are verified as Intel binaries
-              during packaging, but GUI startup and conversion still need a real Intel Mac test.
-            - AI/CUDA, NVIDIA and Windows-only features remain unavailable as documented upstream.
-            - The downloader's Deno component may be Apple-Silicon-specific and is not verified.
-
-          Upstream: https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop
-          Release: 4.2
-          """)
-          PY
-
+          python3 scripts/adapt-intel-package.py "$APP"
           chmod 755 "$APP/FFmpegForge.command"
           chmod 755 "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
           chmod 755 "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
@@ -160,10 +63,9 @@ jobs:
           set -euo pipefail
           APP="dist/FFmpegForge-4.2-macOS-Intel"
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
-          test "$(uname -m)" = "x86_64"
           test -x "$RUNTIME/bin/mono"
           "$RUNTIME/bin/mono" --version
-          file "$RUNTIME/bin/mono" | grep -q 'x86_64'
+          file "$RUNTIME/bin/mono" | grep -q x86_64
           find "$APP/Runtime/Mono.framework" -name 'libgdiplus*.dylib' -print -quit | grep -q .
           file "$APP/FFmpegForge.exe" | grep -q 'Mono/.Net assembly'
           bash -n "$APP/FFmpegForge.command"
