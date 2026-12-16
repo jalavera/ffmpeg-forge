@@ -35,6 +35,7 @@ export PATH="$MONO_PREFIX/bin:$PATH"
 # Force the X11 backend; the bundled libgdiplus is built with MacPorts +x11.
 export MONO_MWF_MAC_FORCE_X11=1
 export DYLD_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"
+export DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"
 
 """
 s = s[:start] + mono_block + s[end:]
@@ -46,11 +47,11 @@ if old_install not in s:
 s = s.replace(old_install, new_install, 1)
 s = s.replace("install Mono, libgdiplus, FFmpeg and XQuartz with Homebrew",
               "install FFmpeg and XQuartz with Homebrew")
-old_dyld = 'export DYLD_FALLBACK_LIBRARY_PATH="/opt/X11/lib:/usr/local/lib:/usr/local/opt/mono-libgdiplus/lib:/usr/local/lib:/usr/lib"'
-new_dyld = 'export DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"'
-if old_dyld not in s:
-    raise SystemExit("Could not locate DYLD fallback path")
-s = s.replace(old_dyld, new_dyld, 1)
+# Remove any upstream fallback assignment; the bundled path is set in mono_block.
+s = "\n".join(
+    line for line in s.splitlines()
+    if not line.strip().startswith("export DYLD_FALLBACK_LIBRARY_PATH=")
+) + "\n"
 s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
 if "/opt/homebrew" in s or "brew install mono" in s or "mono-libgdiplus" in s:
     raise SystemExit("Launcher still contains an external Mono/Homebrew dependency")
