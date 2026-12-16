@@ -53,6 +53,10 @@ jobs:
           APP="$PWD/dist/FFmpegForge-4.2-macOS-Intel"
           mkdir -p "$APP/Runtime"
           ditto /Library/Frameworks/Mono.framework "$APP/Runtime/Mono.framework"
+          # The installed framework has an absolute Current symlink pointing back
+          # to /Library/Frameworks. Replace it with a relocatable bundle-local link.
+          rm -f "$APP/Runtime/Mono.framework/Versions/Current"
+          ln -s "6.12.0" "$APP/Runtime/Mono.framework/Versions/Current"
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
           test -x "$RUNTIME/bin/mono"
           GDIPLUS="$(find /opt/local/lib -maxdepth 1 -type f -name 'libgdiplus*.dylib' -print -quit)"
@@ -84,7 +88,10 @@ jobs:
           set -euo pipefail
           APP="dist/FFmpegForge-4.2-macOS-Intel"
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
+          test -L "$APP/Runtime/Mono.framework/Versions/Current"
+          test "$(readlink "$APP/Runtime/Mono.framework/Versions/Current")" = "6.12.0"
           test -x "$RUNTIME/bin/mono"
+          test "$(cd "$RUNTIME" && pwd -P)" = "$(cd "$APP/Runtime/Mono.framework/Versions/6.12.0" && pwd -P)"
           "$RUNTIME/bin/mono" --version
           file "$RUNTIME/bin/mono" | grep 'x86_64'
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
