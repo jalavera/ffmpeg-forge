@@ -67,9 +67,13 @@ jobs:
           fi
           file "$RUNTIME/bin/mono" | grep 'x86_64'
           file "$GDIPLUS"
-          mkdir -p "$RUNTIME/lib" "$APP/Runtime/lib"
-          cp "$GDIPLUS" "$RUNTIME/lib/libgdiplus.dylib"
+          mkdir -p "$APP/Runtime/lib"
+          # Keep third-party dylibs outside the signed/protected Mono framework.
+          # Mono resolves libgdiplus through DYLD_LIBRARY_PATH, which puts this
+          # application-local directory before the framework's own lib folder.
+          cp "$GDIPLUS" "$APP/Runtime/lib/libgdiplus.dylib"
           python3 scripts/bundle-macports-dylibs.py "$GDIPLUS" "$APP/Runtime/lib"
+          test -f "$APP/Runtime/lib/libgdiplus.dylib"
           python3 scripts/adapt-intel-package.py "$APP"
           chmod 755 "$APP/FFmpegForge.command"
           chmod 755 "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
@@ -83,8 +87,8 @@ jobs:
           test -x "$RUNTIME/bin/mono"
           "$RUNTIME/bin/mono" --version
           file "$RUNTIME/bin/mono" | grep 'x86_64'
-          test -f "$RUNTIME/lib/libgdiplus.dylib"
-          nm -gU "$RUNTIME/lib/libgdiplus.dylib" > /tmp/bundled-libgdiplus-symbols.txt
+          test -f "$APP/Runtime/lib/libgdiplus.dylib"
+          nm -gU "$APP/Runtime/lib/libgdiplus.dylib" > /tmp/bundled-libgdiplus-symbols.txt
           grep -F 'GdipCreateFromXDrawable_linux' /tmp/bundled-libgdiplus-symbols.txt
           test -f "$APP/Runtime/lib/libcairo.2.dylib" || find "$APP/Runtime/lib" -maxdepth 1 -name 'libcairo*.dylib' | grep .
           file "$APP/FFmpegForge.exe" | grep 'Mono/.Net assembly'
