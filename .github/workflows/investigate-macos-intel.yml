@@ -60,11 +60,12 @@ jobs:
             echo "MacPorts did not install libgdiplus."
             exit 1
           fi
-          nm -gU "$GDIPLUS" | grep -q 'GdipCreateFromXDrawable_linux' || {
+          nm -gU "$GDIPLUS" > /tmp/libgdiplus-symbols.txt
+          if ! grep -F 'GdipCreateFromXDrawable_linux' /tmp/libgdiplus-symbols.txt; then
             echo "libgdiplus was not built with the X11 drawable entry point."
             exit 1
-          }
-          file "$RUNTIME/bin/mono" | grep -q x86_64
+          fi
+          file "$RUNTIME/bin/mono" | grep 'x86_64'
           file "$GDIPLUS"
           mkdir -p "$RUNTIME/lib" "$APP/Runtime/lib"
           cp "$GDIPLUS" "$RUNTIME/lib/libgdiplus.dylib"
@@ -81,11 +82,12 @@ jobs:
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
           test -x "$RUNTIME/bin/mono"
           "$RUNTIME/bin/mono" --version
-          file "$RUNTIME/bin/mono" | grep -q x86_64
+          file "$RUNTIME/bin/mono" | grep 'x86_64'
           test -f "$RUNTIME/lib/libgdiplus.dylib"
-          nm -gU "$RUNTIME/lib/libgdiplus.dylib" | grep -q 'GdipCreateFromXDrawable_linux'
-          test -f "$APP/Runtime/lib/libcairo.2.dylib" || find "$APP/Runtime/lib" -maxdepth 1 -name 'libcairo*.dylib' | grep -q .
-          file "$APP/FFmpegForge.exe" | grep -q 'Mono/.Net assembly'
+          nm -gU "$RUNTIME/lib/libgdiplus.dylib" > /tmp/bundled-libgdiplus-symbols.txt
+          grep -F 'GdipCreateFromXDrawable_linux' /tmp/bundled-libgdiplus-symbols.txt
+          test -f "$APP/Runtime/lib/libcairo.2.dylib" || find "$APP/Runtime/lib" -maxdepth 1 -name 'libcairo*.dylib' | grep .
+          file "$APP/FFmpegForge.exe" | grep 'Mono/.Net assembly'
           bash -n "$APP/FFmpegForge.command"
           plutil -lint "$APP/FFmpeg Forge.app/Contents/Info.plist"
           plutil -lint "$APP/Forge Downloader.app/Contents/Info.plist"
