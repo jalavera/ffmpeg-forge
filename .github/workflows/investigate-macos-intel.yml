@@ -12,7 +12,7 @@ permissions:
 jobs:
   package:
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -24,7 +24,7 @@ jobs:
           sw_vers
           uname -m
 
-      - name: Download upstream app and official Mono runtime
+      - name: Download upstream app, Mono and MacPorts
         run: |
           set -euo pipefail
           mkdir -p incoming
@@ -38,8 +38,13 @@ jobs:
           sudo installer -pkg /tmp/MonoFramework.pkg -target /
           test -x /Library/Frameworks/Mono.framework/Versions/Current/bin/mono
           /Library/Frameworks/Mono.framework/Versions/Current/bin/mono --version
+          sudo installer -pkg /tmp/MacPorts.pkg -target /
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+          sudo port -N selfupdate
+          sudo port -N install libgdiplus +x11
+          port installed libgdiplus
 
-      - name: Bundle Mono framework
+      - name: Bundle Mono and X11-enabled libgdiplus
         run: |
           set -euo pipefail
           mkdir -p dist
@@ -49,13 +54,20 @@ jobs:
           ditto /Library/Frameworks/Mono.framework "$APP/Runtime/Mono.framework"
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
           test -x "$RUNTIME/bin/mono"
-          GDIPLUS="$(find "$APP/Runtime/Mono.framework" -type d -name '*.dSYM' -prune -o -type f -name 'libgdiplus*.dylib' -print -quit)"
+          GDIPLUS="$(find /opt/local/lib -maxdepth 1 -type f -name 'libgdiplus*.dylib' -print -quit)"
           if [ -z "$GDIPLUS" ]; then
-            echo "Mono package lacks libgdiplus; refusing incomplete bundle."
+            echo "MacPorts did not install libgdiplus."
             exit 1
           fi
+          nm -gU "$GDIPLUS" | grep -q 'GdipCreateFromXDrawable_linux' || {
+            echo "libgdiplus was not built with the X11 drawable entry point."
+            exit 1
+          }
           file "$RUNTIME/bin/mono" | grep -q x86_64
           file "$GDIPLUS"
+          mkdir -p "$RUNTIME/lib" "$APP/Runtime/lib"
+          cp "$GDIPLUS" "$RUNTIME/lib/libgdiplus.dylib"
+          python3 scripts/bundle-macports-dylibs.py "$GDIPLUS" "$APP/Runtime/lib"
           python3 scripts/adapt-intel-package.py "$APP"
           chmod 755 "$APP/FFmpegForge.command"
           chmod 755 "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
@@ -69,12 +81,16 @@ jobs:
           test -x "$RUNTIME/bin/mono"
           "$RUNTIME/bin/mono" --version
           file "$RUNTIME/bin/mono" | grep -q x86_64
-          find "$APP/Runtime/Mono.framework" -type d -name '*.dSYM' -prune -o -type f -name 'libgdiplus*.dylib' -print -quit | grep -q .
+          test -f "$RUNTIME/lib/libgdiplus.dylib"
+          nm -gU "$RUNTIME/lib/libgdiplus.dylib" | grep -q 'GdipCreateFromXDrawable_linux'
+          test -f "$APP/Runtime/lib/libcairo.2.dylib" || find "$APP/Runtime/lib" -maxdepth 1 -name 'libcairo*.dylib' | grep -q .
           file "$APP/FFmpegForge.exe" | grep -q 'Mono/.Net assembly'
           bash -n "$APP/FFmpegForge.command"
           plutil -lint "$APP/FFmpeg Forge.app/Contents/Info.plist"
           plutil -lint "$APP/Forge Downloader.app/Contents/Info.plist"
           grep -q 'Runtime/Mono.framework' "$APP/FFmpegForge.command"
+          grep -q 'MONO_MWF_MAC_FORCE_X11=1' "$APP/FFmpegForge.command"
+          grep -q 'Runtime/lib' "$APP/FFmpegForge.command"
           ! grep -q 'brew install mono' "$APP/FFmpegForge.command"
           test -x "$APP/FFmpegForge.command"
           test -x "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
