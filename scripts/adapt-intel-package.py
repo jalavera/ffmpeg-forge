@@ -56,7 +56,7 @@ if fallback_anchor not in s:
     raise SystemExit("Could not locate bundled DYLD library path")
 s = s.replace(
     fallback_anchor,
-    fallback_anchor + '\\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"',
+    fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"',
     1,
 )
 s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
