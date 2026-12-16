@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle a MacPorts libgdiplus (+x11) and its /opt/local dylib dependencies."""
+"""Bundle non-system Mach-O dylib dependencies from MacPorts and Intel Homebrew."""
 from pathlib import Path
 import re
 import shutil
@@ -19,46 +19,53 @@ def dependencies(path):
             result.append(match.group(1))
     return result
 
-queue = [source]
+def resolve(dep):
+    if dep.startswith(("/opt/local/", "/usr/local/")):
+        p = Path(dep)
+        if p.is_file():
+            return p.resolve()
+    if dep.startswith("@rpath/"):
+        name = dep.split("/", 1)[1]
+        candidates = [Path("/opt/local/lib") / name, Path("/usr/local/lib") / name]
+        candidates += list(Path("/usr/local/opt").glob("*/lib/" + name))
+        candidates += list(Path("/usr/local/Cellar").glob("*/*/lib/" + name))
+        for p in candidates:
+            if p.is_file():
+                return p.resolve()
+    return None
+
+queue = [(source, True)]
 copied = {}
 while queue:
-    current = queue.pop()
+    current, is_root = queue.pop()
     if current in copied:
         continue
-    target = destination / current.name
-    if not target.exists():
-        shutil.copy2(current, target)
-    copied[current] = target
+    is_dylib = "dynamically linked shared library" in subprocess.check_output(
+        ["file", str(current)], text=True
+    )
+    target = current if is_root else destination / current.name
+    if not is_root:
+        if not target.exists():
+            shutil.copy2(current, target)
+    copied[current] = (target, is_dylib)
     for dep in dependencies(current):
-        candidate = None
-        if dep.startswith("/opt/local/"):
-            p = Path(dep)
-            if p.is_file():
-                candidate = p
-        elif dep.startswith("@rpath/"):
-            p = Path("/opt/local/lib") / dep.split("/", 1)[1]
-            if p.is_file():
-                candidate = p
+        candidate = resolve(dep)
         if candidate and candidate not in copied:
-            queue.append(candidate)
+            queue.append((candidate, False))
 
-# Rewrite all MacPorts absolute install names to sibling-relative references.
-for original, bundled in copied.items():
+# Rewrite references to bundled dependencies to sibling-relative install names.
+names = {original.name for original, (target, _) in copied.items() if target != original}
+for original, (target, is_dylib) in copied.items():
     for dep in dependencies(original):
-        name = None
-        if dep.startswith("/opt/local/") and Path(dep).name in {p.name for p in copied}:
-            name = Path(dep).name
-        elif dep.startswith("@rpath/"):
-            base = dep.split("/", 1)[1]
-            if any(p.name == base for p in copied):
-                name = base
-        if name:
+        candidate = resolve(dep)
+        if candidate and candidate.name in names:
             subprocess.check_call([
-                "install_name_tool", "-change", dep, "@loader_path/" + name,
-                str(bundled)
+                "install_name_tool", "-change", dep, "@loader_path/" + candidate.name,
+                str(target)
             ])
-    subprocess.check_call([
-        "install_name_tool", "-id", "@rpath/" + bundled.name, str(bundled)
-    ])
+    if is_dylib:
+        subprocess.check_call([
+            "install_name_tool", "-id", "@rpath/" + target.name, str(target)
+        ])
 
-print(f"Bundled {len(copied)} MacPorts dylibs into {destination}")
+print(f"Bundled {len(names)} non-system dylibs for {source.name} into {destination}")
