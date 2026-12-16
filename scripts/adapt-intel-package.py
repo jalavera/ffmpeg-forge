@@ -35,7 +35,6 @@ export PATH="$MONO_PREFIX/bin:$PATH"
 # Force the X11 backend; the bundled libgdiplus is built with MacPorts +x11.
 export MONO_MWF_MAC_FORCE_X11=1
 export DYLD_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"
-export DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"
 
 """
 s = s[:start] + mono_block + s[end:]
@@ -52,6 +51,14 @@ s = "\n".join(
     line for line in s.splitlines()
     if not line.strip().startswith("export DYLD_FALLBACK_LIBRARY_PATH=")
 ) + "\n"
+fallback_anchor = 'export DYLD_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"'
+if fallback_anchor not in s:
+    raise SystemExit("Could not locate bundled DYLD library path")
+s = s.replace(
+    fallback_anchor,
+    fallback_anchor + '\\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"',
+    1,
+)
 s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
 if "/opt/homebrew" in s or "brew install mono" in s or "mono-libgdiplus" in s:
     raise SystemExit("Launcher still contains an external Mono/Homebrew dependency")
