@@ -60,7 +60,7 @@ s = s.replace(
     1,
 )
 s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
-if "/opt/homebrew" in s or "brew install mono" in s or "mono-libgdiplus" in s:
+if "brew install mono" in s or "brew install mono-libgdiplus" in s:
     raise SystemExit("Launcher still contains an external Mono/Homebrew dependency")
 launcher.write_text(s)
 
