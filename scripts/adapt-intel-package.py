@@ -31,6 +31,10 @@ export MONO_PREFIX
 export MONO_CFG_DIR="$MONO_PREFIX/etc"
 export MONO_GAC_PREFIX="$MONO_PREFIX"
 export PATH="$MONO_PREFIX/bin:$PATH"
+# The stock macOS WinForms backend uses Carbon and is not usable by 64-bit Mono.
+# Force the X11 backend; the bundled libgdiplus is built with MacPorts +x11.
+export MONO_MWF_MAC_FORCE_X11=1
+export DYLD_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"
 
 """
 s = s[:start] + mono_block + s[end:]
@@ -43,7 +47,7 @@ s = s.replace(old_install, new_install, 1)
 s = s.replace("install Mono, libgdiplus, FFmpeg and XQuartz with Homebrew",
               "install FFmpeg and XQuartz with Homebrew")
 old_dyld = 'export DYLD_FALLBACK_LIBRARY_PATH="/opt/X11/lib:/usr/local/lib:/usr/local/opt/mono-libgdiplus/lib:/usr/local/lib:/usr/lib"'
-new_dyld = 'export DYLD_FALLBACK_LIBRARY_PATH="$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"'
+new_dyld = 'export DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/local/lib:/usr/lib"'
 if old_dyld not in s:
     raise SystemExit("Could not locate DYLD fallback path")
 s = s.replace(old_dyld, new_dyld, 1)
@@ -82,8 +86,9 @@ First start:
 --install-deps installs only FFmpeg and XQuartz; Mono is already bundled.
 
 This is an experimental Intel adaptation, not an upstream-supported build.
-The bundled Mono framework and libgdiplus are checked as Intel binaries during
-packaging. GUI startup and conversion still need a real Intel Mac test.
+The bundled Mono framework is Intel x86_64. Windows Forms is forced onto the
+X11 backend. libgdiplus is built with MacPorts' +x11 variant and its MacPorts
+dylib dependencies are bundled. GUI startup still needs a real Intel Mac test.
 AI/CUDA, NVIDIA and Windows-only features remain unavailable as documented
 upstream. The downloader's Deno component may be Apple-Silicon-specific and
 is not verified.
