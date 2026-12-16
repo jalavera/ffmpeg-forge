@@ -12,7 +12,7 @@ permissions:
 jobs:
   package:
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -39,9 +39,19 @@ jobs:
           sudo installer -pkg /tmp/MonoFramework.pkg -target /
           test -x /Library/Frameworks/Mono.framework/Versions/Current/bin/mono
           /Library/Frameworks/Mono.framework/Versions/Current/bin/mono --version
+      
+      - name: Install MacPorts and update ports tree
+        run: |
+          set -euo pipefail
           sudo installer -pkg /tmp/MacPorts.pkg -target /
           export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
           sudo port -N selfupdate
+          port version
+
+      - name: Build X11-enabled libgdiplus
+        run: |
+          set -euo pipefail
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
           sudo port -N install libgdiplus +x11
           port installed libgdiplus
 
