@@ -40,7 +40,7 @@ export DYLD_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFI
 s = s[:start] + mono_block + s[end:]
 
 old_install = "  brew install mono mono-libgdiplus ffmpeg || return 1\n  brew install --cask xquartz || return 1"
-new_install = "  brew install ffmpeg || return 1\n  brew install --cask xquartz || return 1"
+new_install = "  brew install --cask xquartz || return 1"
 if old_install not in s:
     raise SystemExit("Could not locate dependency installer block")
 s = s.replace(old_install, new_install, 1)
@@ -59,7 +59,37 @@ s = s.replace(
     fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/lib"',
     1,
 )
-s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
+ s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")
+old_ffmpeg = """# 3. FFmpeg: native Intel x86_64 build from Homebrew (ffmpeg + ffprobe)
+if [ -x /opt/homebrew/bin/ffmpeg ] && [ -x /opt/homebrew/bin/ffprobe ]; then
+  export FORGE_FFMPEG=/opt/homebrew/bin/ffmpeg
+else
+  alert "FFmpeg is not installed. FFmpeg Forge uses the native Intel x86_64 FFmpeg from Homebrew:
+  brew install ffmpeg
+
+FFmpeg Forge starts now; choose \\"FFmpeg location...\\" if you have FFmpeg somewhere else."
+fi"""
+new_ffmpeg = """# 3. Bundled native Intel x86_64 FFmpeg and ffprobe
+FORGE_FFMPEG="$HERE/Runtime/bin/ffmpeg"
+FORGE_FFPROBE="$HERE/Runtime/bin/ffprobe"
+if [ ! -x "$FORGE_FFMPEG" ] || [ ! -x "$FORGE_FFPROBE" ]; then
+  alert "The bundled Intel FFmpeg/ffprobe tools are missing. Re-download the complete FFmpeg Forge Intel package."
+  exit 1
+fi
+if ! file -L "$FORGE_FFMPEG" 2>/dev/null | grep -q "x86_64"; then
+  alert "The bundled FFmpeg executable is not an Intel x86_64 build."
+  exit 1
+fi
+if ! file -L "$FORGE_FFPROBE" 2>/dev/null | grep -q "x86_64"; then
+  alert "The bundled ffprobe executable is not an Intel x86_64 build."
+  exit 1
+fi
+export FORGE_FFMPEG"""
+if old_ffmpeg not in s:
+    raise SystemExit("Could not locate FFmpeg launcher text template")
+s = s.replace(old_ffmpeg,new_ffmpeg,1)
+if "brew install ffmpeg" in s or "/opt/homebrew/bin/ffmpeg" in s:
+    raise SystemExit("External FFmpeg reference remains in adapter")
 if "brew install mono" in s or "brew install mono-libgdiplus" in s:
     raise SystemExit("Launcher still contains an external Mono/Homebrew dependency")
 launcher.write_text(s)
