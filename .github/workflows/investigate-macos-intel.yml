@@ -98,7 +98,7 @@ jobs:
           # Mono resolves libgdiplus through DYLD_LIBRARY_PATH, which puts this
           # application-local directory before the framework's own lib folder.
           cp "$GDIPLUS" "$APP/Runtime/lib/libgdiplus.dylib"
-          python3 scripts/bundle-macports-dylibs.py "$GDIPLUS" "$APP/Runtime/lib"
+          python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/lib/libgdiplus.dylib" "$APP/Runtime/lib"
           # Bundle Intel MacPorts FFmpeg tools and their dylib dependencies.
           mkdir -p "$APP/Runtime/bin" "$APP/Runtime/ffmpeg-lib"
           cp /opt/local/bin/ffmpeg "$APP/Runtime/bin/ffmpeg"
@@ -107,7 +107,7 @@ jobs:
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffprobe" "$APP/Runtime/ffmpeg-lib"
           chmod 755 "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/bin/ffprobe"
           DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/opt/local/lib" "$APP/Runtime/bin/ffmpeg" -version | head -n 1
-          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/usr/local/lib" "$APP/Runtime/bin/ffprobe" -version | head -n 1
+          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/opt/local/lib" "$APP/Runtime/bin/ffprobe" -version | head -n 1
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
           test -x "$APP/Runtime/bin/ffmpeg"
           test -x "$APP/Runtime/bin/ffprobe"
