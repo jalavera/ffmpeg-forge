@@ -32,7 +32,9 @@ jobs:
           curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
           curl --fail --location --retry 3 "https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg" -o /tmp/MacPorts.pkg
           shasum -a 256 /tmp/FFmpegForge.rar /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
-          brew install unar ffmpeg
+          # Homebrew no longer provides Intel bottles here; building FFmpeg from
+          # source is very slow and its Python framework link fails on this runner.
+          brew install unar
           unar -o incoming /tmp/FFmpegForge.rar
           test -f incoming/FFmpegForge/FFmpegForge.exe
           test -f incoming/FFmpegForge/FFmpegForge.command
@@ -54,6 +56,16 @@ jobs:
           export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
           sudo port -N install libgdiplus +x11
           port installed libgdiplus
+
+      - name: Install MacPorts FFmpeg tools
+        run: |
+          set -euo pipefail
+          export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+          sudo port -N install ffmpeg
+          test -x /opt/local/bin/ffmpeg
+          test -x /opt/local/bin/ffprobe
+          /opt/local/bin/ffmpeg -version | head -n 1
+          /opt/local/bin/ffprobe -version | head -n 1
 
       - name: Bundle Mono and X11-enabled libgdiplus
         run: |
@@ -87,14 +99,14 @@ jobs:
           # application-local directory before the framework's own lib folder.
           cp "$GDIPLUS" "$APP/Runtime/lib/libgdiplus.dylib"
           python3 scripts/bundle-macports-dylibs.py "$GDIPLUS" "$APP/Runtime/lib"
-          # Bundle Intel Homebrew FFmpeg tools and their dylib dependencies.
+          # Bundle Intel MacPorts FFmpeg tools and their dylib dependencies.
           mkdir -p "$APP/Runtime/bin" "$APP/Runtime/ffmpeg-lib"
-          cp "$(brew --prefix ffmpeg)/bin/ffmpeg" "$APP/Runtime/bin/ffmpeg"
-          cp "$(brew --prefix ffmpeg)/bin/ffprobe" "$APP/Runtime/bin/ffprobe"
+          cp /opt/local/bin/ffmpeg "$APP/Runtime/bin/ffmpeg"
+          cp /opt/local/bin/ffprobe "$APP/Runtime/bin/ffprobe"
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/ffmpeg-lib"
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffprobe" "$APP/Runtime/ffmpeg-lib"
           chmod 755 "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/bin/ffprobe"
-          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/usr/local/lib" "$APP/Runtime/bin/ffmpeg" -version | head -n 1
+          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/opt/local/lib" "$APP/Runtime/bin/ffmpeg" -version | head -n 1
           DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/usr/local/lib" "$APP/Runtime/bin/ffprobe" -version | head -n 1
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
           test -x "$APP/Runtime/bin/ffmpeg"
