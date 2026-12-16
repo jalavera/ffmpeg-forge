@@ -30,7 +30,8 @@ jobs:
           mkdir -p incoming
           curl --fail --location --retry 3 "https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" -o /tmp/FFmpegForge.rar
           curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
-          shasum -a 256 /tmp/FFmpegForge.rar /tmp/MonoFramework.pkg
+          curl --fail --location --retry 3 "https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg" -o /tmp/MacPorts.pkg
+          shasum -a 256 /tmp/FFmpegForge.rar /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
           brew install unar
           unar -o incoming /tmp/FFmpegForge.rar
           test -f incoming/FFmpegForge/FFmpegForge.exe
