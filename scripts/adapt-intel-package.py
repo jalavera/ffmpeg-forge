@@ -51,7 +51,7 @@ s = "\n".join(
     line for line in s.splitlines()
     if not line.strip().startswith("export DYLD_FALLBACK_LIBRARY_PATH=")
 ) + "\n"
-fallback_anchor = 'export DYLD_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"'
+fallback_anchor = 'export DYLD_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"'
 if fallback_anchor not in s:
     raise SystemExit("Could not locate bundled DYLD library path")
 s = s.replace(
