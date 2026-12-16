@@ -32,7 +32,7 @@ jobs:
           curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
           curl --fail --location --retry 3 "https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg" -o /tmp/MacPorts.pkg
           shasum -a 256 /tmp/FFmpegForge.rar /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
-          brew install unar
+          brew install unar ffmpeg
           unar -o incoming /tmp/FFmpegForge.rar
           test -f incoming/FFmpegForge/FFmpegForge.exe
           test -f incoming/FFmpegForge/FFmpegForge.command
@@ -77,7 +77,18 @@ jobs:
           # application-local directory before the framework's own lib folder.
           cp "$GDIPLUS" "$APP/Runtime/lib/libgdiplus.dylib"
           python3 scripts/bundle-macports-dylibs.py "$GDIPLUS" "$APP/Runtime/lib"
+          # Bundle Intel Homebrew FFmpeg tools and their dylib dependencies.
+          mkdir -p "$APP/Runtime/bin" "$APP/Runtime/ffmpeg-lib"
+          cp "$(brew --prefix ffmpeg)/bin/ffmpeg" "$APP/Runtime/bin/ffmpeg"
+          cp "$(brew --prefix ffmpeg)/bin/ffprobe" "$APP/Runtime/bin/ffprobe"
+          python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/ffmpeg-lib"
+          python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffprobe" "$APP/Runtime/ffmpeg-lib"
+          chmod 755 "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/bin/ffprobe"
+          "$APP/Runtime/bin/ffmpeg" -version | head -n 1
+          "$APP/Runtime/bin/ffprobe" -version | head -n 1
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
+          test -x "$APP/Runtime/bin/ffmpeg"
+          test -x "$APP/Runtime/bin/ffprobe"
           python3 scripts/adapt-intel-package.py "$APP"
           chmod 755 "$APP/FFmpegForge.command"
           chmod 755 "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
@@ -105,6 +116,8 @@ jobs:
           grep -q 'Runtime/Mono.framework' "$APP/FFmpegForge.command"
           grep -q 'MONO_MWF_MAC_FORCE_X11=1' "$APP/FFmpegForge.command"
           grep -q 'Runtime/lib' "$APP/FFmpegForge.command"
+          grep -q 'Runtime/bin' "$APP/FFmpegForge.command"
+          grep -q 'Runtime/ffmpeg-lib' "$APP/FFmpegForge.command"
           ! grep -q 'brew install mono' "$APP/FFmpegForge.command"
           test -x "$APP/FFmpegForge.command"
           test -x "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
