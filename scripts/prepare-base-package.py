@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Assemble the macOS base package of FFmpeg Forge.
+
+Upstream published 4.3 for Windows x64 only. The program itself is the same
+AnyCPU C# assembly on every system and keeps its macOS code paths, so the base is:
+  - the two programs compiled from the 4.3 source (Source/build.sh);
+  - the portable data files and source of the 4.3 package;
+  - the macOS launcher and .app wrappers of the 4.2 Apple Silicon package.
+
+usage: prepare-base-package.py <4.3 dir> <4.2 macOS dir> <compiled dir> <output dir> <version>
+"""
+from pathlib import Path
+import plistlib
+import shutil
+import sys
+
+windows, mac, compiled, out = map(Path, sys.argv[1:5])
+version = sys.argv[5]
+LAUNCHER_VERSION = "4.2"
+
+if out.exists():
+    raise SystemExit(f"{out} already exists")
+out.mkdir(parents=True)
+
+for name in ("FFmpegForge.exe", "ForgeDownloader.exe"):
+    shutil.copy2(compiled / name, out / name)
+
+# Portable, platform-independent files (no Windows executables or .bat installers).
+for name in ("Pipelines", "Plugins", "models", "Source"):
+    shutil.copytree(windows / name, out / name)
+for name in ("portable.txt", "LICENSE-GPL-3.0.txt", "SECURITY.md", "SHADER_LICENSES.txt",
+             "THIRD-PARTY-NOTICES.txt", "RELEASE-NOTES-4.2.md", f"RELEASE-NOTES-{version}.md"):
+    shutil.copy2(windows / name, out / name)
+
+for name in ("FFmpeg Forge.app", "Forge Downloader.app"):
+    shutil.copytree(mac / name, out / name)
+    plist = out / name / "Contents/Info.plist"
+    data = plistlib.loads(plist.read_bytes())
+    data["CFBundleVersion"] = data["CFBundleShortVersionString"] = version
+    plist.write_bytes(plistlib.dumps(data))
+
+text = (mac / "FFmpegForge.command").read_text()
+marker = f"FFmpeg Forge {LAUNCHER_VERSION}"
+if marker not in text:
+    raise SystemExit("Could not locate the version in the upstream launcher")
+(out / "FFmpegForge.command").write_text(text.replace(marker, f"FFmpeg Forge {version}"))
+
+# The Windows archive marks many files read-only, which makes "xattr -dr" fail on macOS.
+for path in out.rglob("*"):
+    path.chmod(path.stat().st_mode | 0o200)
+print(f"Base package {version} ready in {out}")

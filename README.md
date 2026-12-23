@@ -1,20 +1,19 @@
 # FFmpeg Forge — macOS Intel
 
-Work in progress: prepare and validate an Intel (x86_64) macOS package based on the upstream FFmpeg Forge 4.2 source.
+Work in progress: prepare and validate an Intel (x86_64) macOS package based on the upstream FFmpeg Forge 4.3 source.
 
 ## Current investigation
 
-- Upstream release: [4.2](https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/tag/4.2).
-- Published macOS package: `FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar` (2,787,687 bytes).
+- Upstream release: [4.3](https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/tag/4.3), published for Windows x64 only.
+- Both programs are compiled here from the unmodified 4.3 source shipped inside `FFmpegForge-4.3-Portable-Windows-x64.rar`. The `4.3` git tag upstream still holds older sources (3.0.1.5), so it is not used.
+- The macOS launcher and `.app` wrappers come from `FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar`, the last macOS package upstream, and are adapted to Intel.
 - The upstream C# application targets .NET Framework 4.5 / C# 5 and is built as `AnyCPU`; the build script uses Mono reference assemblies.
 - The application source contains macOS-specific paths and platform detection. That is encouraging, but it does not prove that the published ARM64 package can be reproduced unchanged on Intel.
 - Native executables and libraries (FFmpeg, FFprobe, libmpv if bundled, and the Rust process engine if used) must be checked separately for x86_64 compatibility.
 
-## First milestone
+## Build
 
-The initial GitHub Actions workflow downloads and inventories the official ARM64 archive and checks the architecture of the binaries produced by the upstream build on an Intel macOS runner. It is an investigation workflow, not yet a distributable release.
-
-No upstream release asset is modified or redistributed by this repository at this stage.
+The GitHub Actions workflow runs on an Intel macOS runner. It checks the hashes of the upstream packages, compiles the programs, bundles Mono, libgdiplus, FFmpeg and ffprobe, validates the package and uploads it as the artifact `FFmpegForge-4.3-macOS-Intel-self-contained`.
 
 ## Target
 

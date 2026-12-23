@@ -4,6 +4,7 @@ import plistlib
 import sys
 
 app = Path(sys.argv[1])
+version = sys.argv[2]
 launcher = app / "FFmpegForge.command"
 s = launcher.read_text()
 
@@ -103,7 +104,7 @@ for relative in (
     data["LSArchitecturePriority"] = ["x86_64"]
     path.write_bytes(plistlib.dumps(data))
 
-readme = """FFmpeg Forge 4.2 — macOS Intel x86_64 (experimental)
+readme = """FFmpeg Forge @VERSION@ — macOS Intel x86_64 (experimental)
 ===================================================
 
 Mono 6.12.0, FFmpeg and ffprobe are bundled inside Runtime. Homebrew is not needed
@@ -117,7 +118,7 @@ First start:
   1. Install XQuartz from https://www.xquartz.org and log out/in once.
   2. FFmpeg and ffprobe are supplied in Runtime/bin.
   3. Remove quarantine if macOS blocks the downloaded folder:
-     xattr -dr com.apple.quarantine /path/to/FFmpegForge-4.2-macOS-Intel
+     xattr -dr com.apple.quarantine /path/to/FFmpegForge-@VERSION@-macOS-Intel
   4. Open FFmpeg Forge.app.
 
 --install-deps installs only XQuartz; Mono, FFmpeg and ffprobe are bundled.
@@ -127,10 +128,18 @@ The bundled Mono framework is Intel x86_64. Windows Forms is forced onto the
 X11 backend. libgdiplus is built with MacPorts' +x11 variant and its MacPorts
 dylib dependencies are bundled. GUI startup still needs a real Intel Mac test.
 AI/CUDA, NVIDIA and Windows-only features remain unavailable as documented
-upstream. The downloader's Deno component may be Apple-Silicon-specific and
-is not verified.
+upstream. The downloader installs yt-dlp_macos and the x86_64 build of Deno.
+
+Upstream published 4.3 for Windows only. FFmpegForge.exe and ForgeDownloader.exe
+are compiled from the unmodified 4.3 source (in Source); the launcher and the .app
+wrappers come from the 4.2 macOS package.
+
+New in 4.3 and usable here: Forge HQ and Forge 4KHQ encoding engines (CPU scaling).
+The new AI models (Kandinsky ImageSR, FlashVSR, ReCaVSR, ResolveNext
+Lite...) need Windows and mostly an NVIDIA GPU. The full list is in
+RELEASE-NOTES-4.3.md.
 
 Upstream: https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop
-Release: 4.2
-"""
+Release: @VERSION@
+""".replace("@VERSION@", version)
 (app / "README-INTEL-SELF-CONTAINED.txt").write_text(readme)

@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FORGE_VERSION: "4.3"
+
 jobs:
   package:
     runs-on: macos-15-intel
@@ -27,21 +30,42 @@ jobs:
       - name: Download upstream app, Mono and MacPorts
         run: |
           set -euo pipefail
-          mkdir -p incoming
-          curl --fail --location --retry 3 "https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" -o /tmp/FFmpegForge.rar
+          # 4.3 is published for Windows only: its package brings the source and data files.
+          # The macOS launcher and .app wrappers come from the 4.2 Apple Silicon package.
+          BASE="https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download"
+          curl --fail --location --retry 3 "$BASE/4.3/FFmpegForge-4.3-Portable-Windows-x64.rar" -o /tmp/forge.rar
+          curl --fail --location --retry 3 "$BASE/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" -o /tmp/launcher.rar
+          printf '%s  %s\n' \
+            4a7c2f8b2e73cbbd67512a4a384255aa01ab387855029e65f312d7d05adb8af3 /tmp/forge.rar \
+            7c1a300c8ef25003f431098fbc24486f8fb72741a4f7b906452f263b46667b63 /tmp/launcher.rar \
+            | shasum -a 256 -c -
           curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
           curl --fail --location --retry 3 "https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg" -o /tmp/MacPorts.pkg
-          shasum -a 256 /tmp/FFmpegForge.rar /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
-          # Homebrew no longer provides Intel bottles here; building FFmpeg from
-          # source is very slow and its Python framework link fails on this runner.
-          brew install unar
-          unar -o incoming /tmp/FFmpegForge.rar
-          test -f incoming/FFmpegForge/FFmpegForge.exe
-          test -f incoming/FFmpegForge/FFmpegForge.command
+          shasum -a 256 /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
+          # The system bsdtar reads these RAR5 archives completely; unar fails on some
+          # small files (AppInfo.cs among them), so every extracted file is checked.
+          mkdir -p incoming/forge incoming/launcher
+          bsdtar -xf /tmp/forge.rar -C incoming/forge
+          bsdtar -xf /tmp/launcher.rar -C incoming/launcher
+          (cd incoming/forge && shasum -a 256 -c FFmpeg/SHA256SUMS.txt > /tmp/forge-sums.txt) || { grep -v ': OK$' /tmp/forge-sums.txt; exit 1; }
+          test -f incoming/launcher/FFmpegForge/FFmpegForge.command
           sudo installer -pkg /tmp/MonoFramework.pkg -target /
           test -x /Library/Frameworks/Mono.framework/Versions/Current/bin/mono
           /Library/Frameworks/Mono.framework/Versions/Current/bin/mono --version
       
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Compile FFmpeg Forge from source
+        run: |
+          set -euo pipefail
+          mkdir -p compiled
+          bash incoming/forge/FFmpeg/Source/build.sh "$PWD/compiled/FFmpegForge.exe"
+          file compiled/FFmpegForge.exe compiled/ForgeDownloader.exe
+          python3 scripts/prepare-base-package.py incoming/forge/FFmpeg incoming/launcher/FFmpegForge compiled "dist/FFmpegForge-$FORGE_VERSION-macOS-Intel" "$FORGE_VERSION"
+
       - name: Install MacPorts and update ports tree
         run: |
           set -euo pipefail
@@ -70,9 +94,7 @@ jobs:
       - name: Bundle Mono and X11-enabled libgdiplus
         run: |
           set -euo pipefail
-          mkdir -p dist
-          cp -R incoming/FFmpegForge dist/FFmpegForge-4.2-macOS-Intel
-          APP="$PWD/dist/FFmpegForge-4.2-macOS-Intel"
+          APP="$PWD/dist/FFmpegForge-$FORGE_VERSION-macOS-Intel"
           mkdir -p "$APP/Runtime"
           ditto /Library/Frameworks/Mono.framework "$APP/Runtime/Mono.framework"
           # The installed framework has an absolute Current symlink pointing back
@@ -111,7 +133,7 @@ jobs:
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
           test -x "$APP/Runtime/bin/ffmpeg"
           test -x "$APP/Runtime/bin/ffprobe"
-          python3 scripts/adapt-intel-package.py "$APP"
+          python3 scripts/adapt-intel-package.py "$APP" "$FORGE_VERSION"
           chmod 755 "$APP/FFmpegForge.command"
           chmod 755 "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
           chmod 755 "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
@@ -119,7 +141,7 @@ jobs:
       - name: Validate bundled runtime and package
         run: |
           set -euo pipefail
-          APP="dist/FFmpegForge-4.2-macOS-Intel"
+          APP="dist/FFmpegForge-$FORGE_VERSION-macOS-Intel"
           RUNTIME="$APP/Runtime/Mono.framework/Versions/Current"
           test -L "$APP/Runtime/Mono.framework/Versions/Current"
           test "$(readlink "$APP/Runtime/Mono.framework/Versions/Current")" = "6.12.0"
@@ -145,16 +167,34 @@ jobs:
           ! grep -q '/opt/homebrew/bin/ffmpeg' "$APP/FFmpegForge.command"
           ! grep -q 'brew install ffmpeg' "$APP/FFmpegForge.command"
           ! grep -q 'brew install mono' "$APP/FFmpegForge.command"
+          grep -q "FFmpeg Forge $FORGE_VERSION" "$APP/FFmpegForge.command"
+          test "$(plutil -extract CFBundleShortVersionString raw "$APP/FFmpeg Forge.app/Contents/Info.plist")" = "$FORGE_VERSION"
           test -x "$APP/FFmpegForge.command"
           test -x "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
           test -x "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
-          (cd dist && zip -qry FFmpegForge-4.2-macOS-Intel-self-contained.zip FFmpegForge-4.2-macOS-Intel)
-          du -h dist/FFmpegForge-4.2-macOS-Intel-self-contained.zip
-          shasum -a 256 dist/FFmpegForge-4.2-macOS-Intel-self-contained.zip
+          (cd dist && zip -qry FFmpegForge-$FORGE_VERSION-macOS-Intel-self-contained.zip FFmpegForge-$FORGE_VERSION-macOS-Intel)
+          du -h dist/FFmpegForge-$FORGE_VERSION-macOS-Intel-self-contained.zip
+          shasum -a 256 dist/FFmpegForge-$FORGE_VERSION-macOS-Intel-self-contained.zip
+
+      - name: Convert a test clip with the bundled runtime
+        # Informative: a failure here is reported but does not discard the package.
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          cp -R "dist/FFmpegForge-$FORGE_VERSION-macOS-Intel" /tmp/forge-test
+          APP=/tmp/forge-test
+          export MONO_PREFIX="$APP/Runtime/Mono.framework/Versions/Current"
+          export MONO_CFG_DIR="$MONO_PREFIX/etc" MONO_GAC_PREFIX="$MONO_PREFIX" MONO_MWF_MAC_FORCE_X11=1
+          export FORGE_FFMPEG="$APP/Runtime/bin/ffmpeg"
+          export DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:$MONO_PREFIX/lib"
+          "$FORGE_FFMPEG" -v error -f lavfi -i testsrc=d=2:s=320x240 -f lavfi -i sine=d=2 -shortest /tmp/clip.mp4
+          "$MONO_PREFIX/bin/mono" "$APP/FFmpegForge.exe" --cli convert /tmp/clip.mp4 --format mkv --engine hq --size 640x480
+          "$APP/Runtime/bin/ffprobe" -v error -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/clip.mkv
 
       - name: Upload self-contained Intel package
         uses: actions/upload-artifact@v4
         with:
-          name: FFmpegForge-4.2-macOS-Intel-self-contained
-          path: dist/FFmpegForge-4.2-macOS-Intel-self-contained.zip
+          name: FFmpegForge-${{ env.FORGE_VERSION }}-macOS-Intel-self-contained
+          path: dist/FFmpegForge-${{ env.FORGE_VERSION }}-macOS-Intel-self-contained.zip
           if-no-files-found: error
