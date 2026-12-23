@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bundle non-system Mach-O dylib dependencies from MacPorts and Intel Homebrew."""
 from pathlib import Path
+import os
 import re
 import shutil
 import subprocess
@@ -53,14 +54,19 @@ while queue:
         if candidate and candidate not in copied:
             queue.append((candidate, False))
 
-# Rewrite references to bundled dependencies to sibling-relative install names.
+# Rewrite references to bundled dependencies to relative install names. A root outside the
+# destination (Runtime/bin/ffmpeg) points into it, so no DYLD_LIBRARY_PATH is needed.
+def reference(target, name):
+    folder = os.path.relpath(destination, target.parent)
+    return "@loader_path/" + (name if folder == "." else f"{folder}/{name}")
+
 names = {original.name for original, (target, _) in copied.items() if target != original}
 for original, (target, is_dylib) in copied.items():
     for dep in dependencies(original):
         candidate = resolve(dep)
         if candidate and candidate.name in names:
             subprocess.check_call([
-                "install_name_tool", "-change", dep, "@loader_path/" + candidate.name,
+                "install_name_tool", "-change", dep, reference(target, candidate.name),
                 str(target)
             ])
     if is_dylib:

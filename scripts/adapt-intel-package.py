@@ -35,7 +35,9 @@ export PATH="$HERE/Runtime/bin:$MONO_PREFIX/bin:$PATH"
 # The stock macOS WinForms backend uses Carbon and is not usable by 64-bit Mono.
 # Force the X11 backend; the bundled libgdiplus is built with MacPorts +x11.
 export MONO_MWF_MAC_FORCE_X11=1
-export DYLD_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"
+# Runtime/override holds only libgdiplus and libX11. Never put Runtime/lib or ffmpeg-lib
+# here: their libiconv would replace the system one and Mono aborts (_iconv not found).
+export DYLD_LIBRARY_PATH="$HERE/Runtime/override"
 
 """
 s = s[:start] + mono_block + s[end:]
@@ -52,12 +54,12 @@ s = "\n".join(
     line for line in s.splitlines()
     if not line.strip().startswith("export DYLD_FALLBACK_LIBRARY_PATH=")
 ) + "\n"
-fallback_anchor = 'export DYLD_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:${DYLD_LIBRARY_PATH:-}"'
+fallback_anchor = 'export DYLD_LIBRARY_PATH="$HERE/Runtime/override"'
 if fallback_anchor not in s:
     raise SystemExit("Could not locate bundled DYLD library path")
 s = s.replace(
     fallback_anchor,
-    fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/ffmpeg-lib:$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/lib"',
+    fallback_anchor + '\nexport DYLD_FALLBACK_LIBRARY_PATH="$HERE/Runtime/lib:$MONO_PREFIX/lib:/opt/X11/lib:/usr/lib"',
     1,
 )
 s = s.replace("native Intel x86_64 build from Homebrew first", "bundled Intel x86_64 runtime")

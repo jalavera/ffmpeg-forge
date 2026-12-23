@@ -13,7 +13,7 @@ Work in progress: prepare and validate an Intel (x86_64) macOS package based on 
 
 ## Build
 
-The GitHub Actions workflow runs on an Intel macOS runner. It checks the hashes of the upstream packages, compiles the programs, bundles Mono, libgdiplus, FFmpeg and ffprobe, validates the package and uploads it as the artifact `FFmpegForge-4.3-macOS-Intel-self-contained`.
+The GitHub Actions workflow runs on an Intel macOS runner. It checks the hashes of the upstream packages, compiles the programs, bundles Mono, libgdiplus, FFmpeg and ffprobe, validates the package and uploads it as the artifact `FFmpegForge-4.3-bN-macOS-Intel-self-contained` (N is the build number). The package is only uploaded if it starts and converts a clip on the runner.
 
 ## Target
 

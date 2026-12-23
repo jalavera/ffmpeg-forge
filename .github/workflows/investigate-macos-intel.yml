@@ -11,6 +11,8 @@ permissions:
 
 env:
   FORGE_VERSION: "4.3"
+  # The run number tells successive builds of the same version apart.
+  PACKAGE: FFmpegForge-4.3-b${{ github.run_number }}-macOS-Intel-self-contained
 
 jobs:
   package:
@@ -117,10 +119,18 @@ jobs:
           file "$GDIPLUS"
           mkdir -p "$APP/Runtime/lib"
           # Keep third-party dylibs outside the signed/protected Mono framework.
-          # Mono resolves libgdiplus through DYLD_LIBRARY_PATH, which puts this
-          # application-local directory before the framework's own lib folder.
+          # Mono finds libgdiplus through Runtime/override (see below), which goes
+          # before the framework's own lib folder.
           cp "$GDIPLUS" "$APP/Runtime/lib/libgdiplus.dylib"
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/lib/libgdiplus.dylib" "$APP/Runtime/lib"
+          # The only libraries placed in DYLD_LIBRARY_PATH. The rest of Runtime/lib must stay
+          # out of it: MacPorts' libiconv would replace the system one and Mono aborts.
+          mkdir -p "$APP/Runtime/override"
+          ln -s ../lib/libgdiplus.dylib "$APP/Runtime/override/libgdiplus.dylib"
+          ln -s ../lib/libgdiplus.dylib "$APP/Runtime/override/libgdiplus.0.dylib"
+          test -f "$APP/Runtime/lib/libX11.6.dylib"
+          ln -s ../lib/libX11.6.dylib "$APP/Runtime/override/libX11.6.dylib"
+          ln -s ../lib/libX11.6.dylib "$APP/Runtime/override/libX11.dylib"
           # Bundle Intel MacPorts FFmpeg tools and their dylib dependencies.
           mkdir -p "$APP/Runtime/bin" "$APP/Runtime/ffmpeg-lib"
           cp /opt/local/bin/ffmpeg "$APP/Runtime/bin/ffmpeg"
@@ -128,8 +138,8 @@ jobs:
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/ffmpeg-lib"
           python3 scripts/bundle-macports-dylibs.py "$APP/Runtime/bin/ffprobe" "$APP/Runtime/ffmpeg-lib"
           chmod 755 "$APP/Runtime/bin/ffmpeg" "$APP/Runtime/bin/ffprobe"
-          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/opt/local/lib" "$APP/Runtime/bin/ffmpeg" -version | head -n 1
-          DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:/opt/local/lib" "$APP/Runtime/bin/ffprobe" -version | head -n 1
+          "$APP/Runtime/bin/ffmpeg" -version | head -n 1
+          "$APP/Runtime/bin/ffprobe" -version | head -n 1
           test -f "$APP/Runtime/lib/libgdiplus.dylib"
           test -x "$APP/Runtime/bin/ffmpeg"
           test -x "$APP/Runtime/bin/ffprobe"
@@ -161,7 +171,8 @@ jobs:
           grep -q 'MONO_MWF_MAC_FORCE_X11=1' "$APP/FFmpegForge.command"
           grep -q 'Runtime/lib' "$APP/FFmpegForge.command"
           grep -q 'Runtime/bin' "$APP/FFmpegForge.command"
-          grep -q 'Runtime/ffmpeg-lib' "$APP/FFmpegForge.command"
+          grep -q 'DYLD_LIBRARY_PATH="$HERE/Runtime/override"' "$APP/FFmpegForge.command"
+          ! grep -q 'Runtime/ffmpeg-lib' "$APP/FFmpegForge.command"
           grep -q 'FORGE_FFMPEG="$HERE/Runtime/bin/ffmpeg"' "$APP/FFmpegForge.command"
           grep -q 'FORGE_FFPROBE="$HERE/Runtime/bin/ffprobe"' "$APP/FFmpegForge.command"
           ! grep -q '/opt/homebrew/bin/ffmpeg' "$APP/FFmpegForge.command"
@@ -172,29 +183,55 @@ jobs:
           test -x "$APP/FFmpegForge.command"
           test -x "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
           test -x "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
-          (cd dist && zip -qry FFmpegForge-$FORGE_VERSION-macOS-Intel-self-contained.zip FFmpegForge-$FORGE_VERSION-macOS-Intel)
-          du -h dist/FFmpegForge-$FORGE_VERSION-macOS-Intel-self-contained.zip
-          shasum -a 256 dist/FFmpegForge-$FORGE_VERSION-macOS-Intel-self-contained.zip
+          (cd dist && zip -qry "$PACKAGE.zip" FFmpegForge-$FORGE_VERSION-macOS-Intel)
+          du -h "dist/$PACKAGE.zip"
+          shasum -a 256 "dist/$PACKAGE.zip"
 
-      - name: Convert a test clip with the bundled runtime
-        # Informative: a failure here is reported but does not discard the package.
-        continue-on-error: true
-        timeout-minutes: 5
+      - name: Start the finished package and convert a clip
+        # The package is only uploaded when it really starts. Mono and MacPorts are moved
+        # away first, so nothing but the bundled runtime can be used.
+        timeout-minutes: 15
         run: |
           set -euo pipefail
-          cp -R "dist/FFmpegForge-$FORGE_VERSION-macOS-Intel" /tmp/forge-test
-          APP=/tmp/forge-test
-          export MONO_PREFIX="$APP/Runtime/Mono.framework/Versions/Current"
-          export MONO_CFG_DIR="$MONO_PREFIX/etc" MONO_GAC_PREFIX="$MONO_PREFIX" MONO_MWF_MAC_FORCE_X11=1
-          export FORGE_FFMPEG="$APP/Runtime/bin/ffmpeg"
-          export DYLD_LIBRARY_PATH="$APP/Runtime/ffmpeg-lib:$APP/Runtime/lib:$MONO_PREFIX/lib"
-          "$FORGE_FFMPEG" -v error -f lavfi -i testsrc=d=2:s=320x240 -f lavfi -i sine=d=2 -shortest /tmp/clip.mp4
-          "$MONO_PREFIX/bin/mono" "$APP/FFmpegForge.exe" --cli convert /tmp/clip.mp4 --format mkv --engine hq --size 640x480
-          "$APP/Runtime/bin/ffprobe" -v error -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/clip.mkv
+          brew install --cask xquartz
+          sudo mv /Library/Frameworks/Mono.framework /Library/Frameworks/Mono.framework.away
+          sudo mv /opt/local /opt/local.away
+          mkdir -p "/tmp/forge test" /tmp/evidence
+          unzip -q "dist/$PACKAGE.zip" -d "/tmp/forge test"
+          APP="/tmp/forge test/FFmpegForge-$FORGE_VERSION-macOS-Intel"
+          LOG="$APP/Settings/launcher.log"
+          trap 'cp "$LOG" /tmp/evidence/ 2>/dev/null || true; cat "$LOG" 2>/dev/null || true' EXIT
+          "$APP/Runtime/bin/ffmpeg" -v error -f lavfi -i testsrc=d=2:s=320x240 -f lavfi -i sine=d=2 -shortest /tmp/clip.mp4
+
+          /opt/X11/bin/Xvfb :99 -screen 0 1400x1000x24 > /tmp/evidence/xvfb.log 2>&1 &
+          export DISPLAY=:99
+          for i in $(seq 1 40); do /opt/X11/bin/xset q >/dev/null 2>&1 && break; sleep 0.5; done
+          /opt/X11/bin/xset q >/dev/null
+
+          "$APP/FFmpegForge.command" --cli convert /tmp/clip.mp4 --format mkv --engine hq --size 640x480
+          "$APP/Runtime/bin/ffprobe" -v error -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/clip.mkv | tee /tmp/evidence/clip.txt
+          grep -q '640,480' /tmp/evidence/clip.txt
+
+          "$APP/FFmpegForge.command" &
+          FORGE=$!
+          sleep 60
+          /opt/X11/bin/xwininfo -root -tree | tee /tmp/evidence/windows.txt
+          /opt/X11/bin/xwd -root -silent -out /tmp/screen.xwd && "$APP/Runtime/bin/ffmpeg" -v error -y -i /tmp/screen.xwd /tmp/evidence/screen.png || true
+          kill -0 "$FORGE"
+          grep -q 'FFmpeg Forge' /tmp/evidence/windows.txt
+          kill "$FORGE"
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-evidence
+          path: /tmp/evidence
+          if-no-files-found: ignore
 
       - name: Upload self-contained Intel package
         uses: actions/upload-artifact@v4
         with:
-          name: FFmpegForge-${{ env.FORGE_VERSION }}-macOS-Intel-self-contained
-          path: dist/FFmpegForge-${{ env.FORGE_VERSION }}-macOS-Intel-self-contained.zip
+          name: ${{ env.PACKAGE }}
+          path: dist/${{ env.PACKAGE }}.zip
           if-no-files-found: error
