@@ -5,7 +5,7 @@ Work in progress: prepare and validate an Intel (x86_64) macOS package based on 
 ## Current investigation
 
 - Upstream release: [4.3](https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/tag/4.3), published for Windows x64 only.
-- Both programs are compiled here from the unmodified 4.3 source shipped inside `FFmpegForge-4.3-Portable-Windows-x64.rar`. The `4.3` git tag upstream still holds older sources (3.0.1.5), so it is not used.
+- Both programs are compiled here from the 4.3 source shipped inside `FFmpegForge-4.3-Portable-Windows-x64.rar`, with the fixes in `patches/`. The `4.3` git tag upstream still holds older sources (3.0.1.5), so it is not used.
 - The macOS launcher and `.app` wrappers come from `FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar`, the last macOS package upstream, and are adapted to Intel.
 - The upstream C# application targets .NET Framework 4.5 / C# 5 and is built as `AnyCPU`; the build script uses Mono reference assemblies.
 - The application source contains macOS-specific paths and platform detection. That is encouraging, but it does not prove that the published ARM64 package can be reproduced unchanged on Intel.

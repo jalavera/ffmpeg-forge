@@ -64,6 +64,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p compiled
+          chmod -R u+w incoming/forge/FFmpeg/Source
+          for p in patches/*.patch; do patch -p1 -d incoming/forge/FFmpeg/Source < "$p"; done
           bash incoming/forge/FFmpeg/Source/build.sh "$PWD/compiled/FFmpegForge.exe"
           file compiled/FFmpegForge.exe compiled/ForgeDownloader.exe
           python3 scripts/prepare-base-package.py incoming/forge/FFmpeg incoming/launcher/FFmpegForge compiled "dist/FFmpegForge-$FORGE_VERSION-macOS-Intel" "$FORGE_VERSION"
@@ -228,12 +230,21 @@ jobs:
 
           "$APP/FFmpegForge.command" &
           FORGE=$!
+          # Wait for the main window, then leave it open: the libgdiplus region crash came
+          # some time after the start.
+          for i in $(seq 1 90); do
+            /opt/X11/bin/xwininfo -root -tree > /tmp/evidence/windows.txt
+            grep -q "\"FFmpeg Forge $FORGE_VERSION" /tmp/evidence/windows.txt && break
+            kill -0 "$FORGE"; sleep 2
+          done
           sleep 60
-          /opt/X11/bin/xwininfo -root -tree | tee /tmp/evidence/windows.txt
+          /opt/X11/bin/xwininfo -root -tree > /tmp/evidence/windows.txt
+          head -40 /tmp/evidence/windows.txt
           /opt/X11/bin/xwd -root -silent -out /tmp/screen.xwd && "$APP/Runtime/bin/ffmpeg" -v error -y -i /tmp/screen.xwd /tmp/evidence/screen.png || true
           kill -0 "$FORGE"
-          grep -q 'FFmpeg Forge' /tmp/evidence/windows.txt
+          grep -q "\"FFmpeg Forge $FORGE_VERSION" /tmp/evidence/windows.txt
           kill "$FORGE"
+          if grep -E 'Path conversion requested|OutOfMemory|Unhandled' "$LOG"; then echo "Drawing errors in the log."; exit 1; fi
 
       - name: Upload test evidence
         if: always()

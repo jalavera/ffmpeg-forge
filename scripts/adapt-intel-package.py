@@ -133,8 +133,9 @@ AI/CUDA, NVIDIA and Windows-only features remain unavailable as documented
 upstream. The downloader installs yt-dlp_macos and the x86_64 build of Deno.
 
 Upstream published 4.3 for Windows only. FFmpegForge.exe and ForgeDownloader.exe
-are compiled from the unmodified 4.3 source (in Source); the launcher and the .app
-wrappers come from the 4.2 macOS package.
+are compiled from the 4.3 source (in Source) with one fix: the rounded cards no longer
+use a window region, which made libgdiplus run out of memory and closed the program.
+The launcher and the .app wrappers come from the 4.2 macOS package.
 
 New in 4.3 and usable here: Forge HQ and Forge 4KHQ encoding engines (CPU scaling).
 The new AI models (Kandinsky ImageSR, FlashVSR, ReCaVSR, ResolveNext

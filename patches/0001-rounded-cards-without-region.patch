@@ -1,0 +1,33 @@
+--- a/src/Controls.cs
++++ b/src/Controls.cs
+@@ -87,12 +87,29 @@
+         protected override void OnSizeChanged(EventArgs e)
+         {
+             base.OnSizeChanged(e);
+-            if (Width > 2 && Height > 2)
++            // macOS / Linux: libgdiplus turns a rounded region into a bitmap of at most 256 KB. A tall card exceeds it
++            // and the next paint ends the program (OutOfMemory), so the corners are painted in OnPaint instead.
++            if (AppPaths.IsWindows && Width > 2 && Height > 2)
+                 using (var p = Theme.Round(new RectangleF(0, 0, Width, Height), Theme.S(8))) Region = new Region(p);
+         }
+         protected override void OnPaint(PaintEventArgs e)
+         {
+             base.OnPaint(e);
++            if (!AppPaths.IsWindows && Parent != null && Width >= 4 && Height >= 4)
++            {
++                float k = Theme.S(8);
++                using (var b = new SolidBrush(Parent.BackColor))
++                    for (int i = 0; i < 4; i++)
++                        using (var c = new GraphicsPath())
++                        {
++                            float x = i % 2 == 0 ? 0 : Width, y = i < 2 ? 0 : Height, dx = i % 2 == 0 ? k : -k, dy = i < 2 ? k : -k;
++                            const float q = 0.4477f;     // quarter circle as a Bezier curve
++                            c.AddLine(x, y, x + dx, y);
++                            c.AddBezier(x + dx, y, x + dx * q, y, x, y + dy * q, x, y + dy);
++                            c.CloseFigure();
++                            e.Graphics.FillPath(b, c);
++                        }
++            }
+             if (!Border || Width < 4 || Height < 4) return;
+             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Theme.S(8)))
