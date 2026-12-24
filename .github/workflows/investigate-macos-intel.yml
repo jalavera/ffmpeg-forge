@@ -183,9 +183,22 @@ jobs:
           test -x "$APP/FFmpegForge.command"
           test -x "$APP/FFmpeg Forge.app/Contents/MacOS/FFmpegForge"
           test -x "$APP/Forge Downloader.app/Contents/MacOS/ForgeDownloader"
-          (cd dist && zip -qry "$PACKAGE.zip" FFmpegForge-$FORGE_VERSION-macOS-Intel)
-          du -h "dist/$PACKAGE.zip"
-          shasum -a 256 "dist/$PACKAGE.zip"
+
+      - name: Pack as 7z with maximum compression
+        run: |
+          set -euo pipefail
+          # 26.05 is the last official 7-Zip for Mac that still includes x86_64.
+          curl --fail --location --retry 3 "https://github.com/ip7z/7zip/releases/download/26.05/7z2605-mac.tar.xz" -o /tmp/7z.tar.xz
+          echo "12ef6830317743cfd3f0ab1724bde43fcc270d8b6d8564f8c12c2a2b7f993570  /tmp/7z.tar.xz" | shasum -a 256 -c -
+          mkdir -p /tmp/7z && tar -xf /tmp/7z.tar.xz -C /tmp/7z
+          # -snl keeps symbolic links (the Mono framework needs them); two threads and a
+          # solid archive give the best ratio.
+          cd dist
+          du -sh "FFmpegForge-$FORGE_VERSION-macOS-Intel"
+          /tmp/7z/7zz a -t7z -mx=9 -md=256m -mfb=273 -ms=on -mmt=2 -snl -bsp0 "$PACKAGE.7z" "FFmpegForge-$FORGE_VERSION-macOS-Intel"
+          /tmp/7z/7zz t -bsp0 "$PACKAGE.7z"
+          du -h "$PACKAGE.7z"
+          shasum -a 256 "$PACKAGE.7z"
 
       - name: Start the finished package and convert a clip
         # The package is only uploaded when it really starts. Mono and MacPorts are moved
@@ -197,7 +210,8 @@ jobs:
           sudo mv /Library/Frameworks/Mono.framework /Library/Frameworks/Mono.framework.away
           sudo mv /opt/local /opt/local.away
           mkdir -p "/tmp/forge test" /tmp/evidence
-          unzip -q "dist/$PACKAGE.zip" -d "/tmp/forge test"
+          # Extracted with the tool of macOS itself, to be sure the 7z opens there.
+          bsdtar -xf "dist/$PACKAGE.7z" -C "/tmp/forge test"
           APP="/tmp/forge test/FFmpegForge-$FORGE_VERSION-macOS-Intel"
           LOG="$APP/Settings/launcher.log"
           trap 'cp "$LOG" /tmp/evidence/ 2>/dev/null || true; cat "$LOG" 2>/dev/null || true' EXIT
@@ -223,15 +237,16 @@ jobs:
 
       - name: Upload test evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-evidence
           path: /tmp/evidence
           if-no-files-found: ignore
 
       - name: Upload self-contained Intel package
-        uses: actions/upload-artifact@v4
+        # archive: false uploads the 7z as it is, without wrapping it in a zip.
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.PACKAGE }}
-          path: dist/${{ env.PACKAGE }}.zip
+          path: dist/${{ env.PACKAGE }}.7z
+          archive: false
           if-no-files-found: error
