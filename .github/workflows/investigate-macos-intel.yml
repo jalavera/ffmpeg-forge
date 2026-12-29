@@ -12,9 +12,9 @@ permissions:
   contents: write   # creates the release
 
 env:
-  FORGE_VERSION: "5.1"
+  FORGE_VERSION: "2027.0"
   # The run number tells successive builds of the same version apart.
-  PACKAGE: FFmpegForge-5.1-b${{ github.run_number }}-macOS-Intel-self-contained
+  PACKAGE: FFmpegForge-2027.0-b${{ github.run_number }}-macOS-Intel-self-contained
 
 jobs:
   package:
@@ -34,13 +34,13 @@ jobs:
       - name: Download upstream app, Mono and MacPorts
         run: |
           set -euo pipefail
-          # 5.1 is published for Windows only: its package brings the source and data files.
+          # 2027.0 is published for Windows only: its package brings the source and data files.
           # The macOS launcher and .app wrappers come from the 4.2 Apple Silicon package.
           BASE="https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download"
-          curl --fail --location --retry 3 "$BASE/5.1/FFmpegForge-5.1-Portable-Windows-x64.rar" -o /tmp/forge.rar
+          curl --fail --location --retry 3 "$BASE/2027.0/FFmpegForge-2027.0-Portable-Windows-x64.rar" -o /tmp/forge.rar
           curl --fail --location --retry 3 "$BASE/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" -o /tmp/launcher.rar
           printf '%s  %s\n' \
-            aeaf2f1cce8698e4c3ec0eaa744d7e233d1d276c071b3c38ac67ad01b74e45a0 /tmp/forge.rar \
+            704a558dac0769237e1df6475b138d5f599f563a9aeec28887bea134bde62e67 /tmp/forge.rar \
             7c1a300c8ef25003f431098fbc24486f8fb72741a4f7b906452f263b46667b63 /tmp/launcher.rar \
             | shasum -a 256 -c -
           # Last ONNX Runtime with an official Intel Mac library.
@@ -49,11 +49,15 @@ jobs:
           curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
           curl --fail --location --retry 3 "https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg" -o /tmp/MacPorts.pkg
           shasum -a 256 /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
-          # The system bsdtar reads these RAR5 archives completely; unar fails on some
-          # small files (AppInfo.cs among them), so every extracted file is checked.
+          # 26.05 is the last official 7-Zip for Mac that still includes x86_64.
+          curl --fail --location --retry 3 "https://github.com/ip7z/7zip/releases/download/26.05/7z2605-mac.tar.xz" -o /tmp/7z.tar.xz
+          echo "12ef6830317743cfd3f0ab1724bde43fcc270d8b6d8564f8c12c2a2b7f993570  /tmp/7z.tar.xz" | shasum -a 256 -c -
+          mkdir -p /tmp/7z && tar -xf /tmp/7z.tar.xz -C /tmp/7z
+          # 7-Zip: bsdtar refuses the large dictionary of the 2027.0 archive and unar damages
+          # some files, so every extracted file is checked.
           mkdir -p incoming/forge incoming/launcher
-          bsdtar -xf /tmp/forge.rar -C incoming/forge
-          bsdtar -xf /tmp/launcher.rar -C incoming/launcher
+          /tmp/7z/7zz x -y -bso0 -bsp0 -oincoming/forge /tmp/forge.rar
+          /tmp/7z/7zz x -y -bso0 -bsp0 -oincoming/launcher /tmp/launcher.rar
           (cd incoming/forge && shasum -a 256 -c FFmpeg/SHA256SUMS.txt > /tmp/forge-sums.txt) || { grep -v ': OK$' /tmp/forge-sums.txt; exit 1; }
           test -f incoming/launcher/FFmpegForge/FFmpegForge.command
           sudo installer -pkg /tmp/MonoFramework.pkg -target /
@@ -74,6 +78,8 @@ jobs:
           bash incoming/forge/FFmpeg/Source/build.sh "$PWD/compiled/FFmpegForge.exe"
           # Helper of the included AI models.
           clang++ -std=c++17 -O2 -arch x86_64 -mmacosx-version-min=13.4 incoming/forge/FFmpeg/Source/winkyhelper/ForgeWinky.cpp -o compiled/ForgeWinky
+          # Live sound (Stem Studio, Forge Studio).
+          clang -O2 -arch x86_64 -mmacosx-version-min=13.4 -dynamiclib -install_name @rpath/libforgesound.dylib native/forgesound.c -o compiled/libforgesound.dylib
           tar -xzf /tmp/onnxruntime.tgz -C /tmp package/bin/napi-v6/darwin/x64
           cp /tmp/package/bin/napi-v6/darwin/x64/libonnxruntime.1.23.2.dylib compiled/libonnxruntime.dylib
           file compiled/*
@@ -199,10 +205,6 @@ jobs:
       - name: Pack as 7z with maximum compression
         run: |
           set -euo pipefail
-          # 26.05 is the last official 7-Zip for Mac that still includes x86_64.
-          curl --fail --location --retry 3 "https://github.com/ip7z/7zip/releases/download/26.05/7z2605-mac.tar.xz" -o /tmp/7z.tar.xz
-          echo "12ef6830317743cfd3f0ab1724bde43fcc270d8b6d8564f8c12c2a2b7f993570  /tmp/7z.tar.xz" | shasum -a 256 -c -
-          mkdir -p /tmp/7z && tar -xf /tmp/7z.tar.xz -C /tmp/7z
           # -snl keeps symbolic links (the Mono framework needs them); two threads and a
           # solid archive give the best ratio.
           cd dist
@@ -215,7 +217,7 @@ jobs:
       - name: Start the finished package and convert a clip
         # The release is only published when it really starts. Mono and MacPorts are moved
         # away first, so nothing but the bundled runtime can be used.
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: |
           set -euo pipefail
           brew install --cask xquartz
@@ -266,6 +268,45 @@ jobs:
           grep -q "\"FFmpeg Forge $FORGE_VERSION" /tmp/evidence/windows.txt
           kill "$FORGE"
           if grep -E 'Path conversion requested|OutOfMemory|Unhandled' "$LOG"; then echo "Drawing errors in the log."; exit 1; fi
+
+          # AI runtime: the installer of the package, then both new tools inside the program.
+          python3 -c "import ctypes,sys; l=ctypes.CDLL(sys.argv[1]); [getattr(l,'waveOut'+n) for n in ('Open','Write','Reset','Close')]" "$APP/libforgesound.dylib"
+          FORGE_UNATTENDED=1 "$APP/installers/install_ai_runtime_macos.sh"
+          du -sh "$APP/AI-Denoiser" "$APP/AI-Shared"
+          evidence() { /opt/X11/bin/xwininfo -root -tree > "/tmp/evidence/$1.txt"; /opt/X11/bin/xwd -root -silent -out /tmp/screen.xwd && "$APP/Runtime/bin/ffmpeg" -v error -y -i /tmp/screen.xwd "/tmp/evidence/$1.png" || true; }
+
+          # OpenModelDB: the program downloads a model and enlarges a picture four times.
+          mkdir -p /tmp/ai && "$APP/Runtime/bin/ffmpeg" -v error -i /tmp/clip.mp4 -frames:v 1 -s 160x120 /tmp/ai/pic.png
+          "$APP/FFmpegForge.command" --quick "i:png8:src:omdb~4x-realesr-general-x4v3" /tmp/ai/pic.png &
+          OUT=""
+          for i in $(seq 1 60); do sleep 5; OUT="$(find /tmp/ai -name 'pic (*.png' -size +10k | head -1)"; [ -n "$OUT" ] && break; done
+          evidence openmodeldb
+          sleep 3; pkill -f FFmpegForge.exe || true
+          test -n "$OUT"
+          "$APP/Runtime/bin/ffprobe" -v error -show_entries stream=width,height -of csv=p=0 "$OUT" | tee /tmp/evidence/openmodeldb-size.txt
+          grep -q '^640,480' /tmp/evidence/openmodeldb-size.txt
+
+          # Stem Studio: the program downloads the vocals model (640 MB) and separates six seconds.
+          "$APP/Runtime/bin/ffmpeg" -v error -f lavfi -i "sine=f=220:d=6" -f lavfi -i "anoisesrc=d=6:a=0.1" -filter_complex amix=2 -ar 44100 -ac 2 /tmp/ai/song.wav
+          "$APP/FFmpegForge.command" --stems /tmp/ai/song.wav &
+          STARTED=""; FINISHED=""
+          for i in $(seq 1 180); do
+            sleep 5
+            if pgrep -f forge_stems.py >/dev/null; then STARTED=1; elif [ -n "$STARTED" ]; then FINISHED=1; break; fi
+          done
+          sleep 2; evidence stems
+          python3 - "${TMPDIR:-/tmp}" <<'PY'
+          import array, glob, os, sys
+          rest = glob.glob(os.path.join(sys.argv[1], "FFmpegForge-stems", "*", "*", "rest.f32"))
+          assert rest, "no separated sound"
+          read = lambda p: array.array("f", open(p, "rb").read())
+          r = read(rest[0]); v = read(os.path.join(os.path.dirname(rest[0]), "0.f32")); m = read(os.path.join(os.path.dirname(rest[0]), "..", "mix.f32"))
+          worst = max(abs(a + b - c) for a, b, c in zip(r, v, m))
+          print("samples", len(r), "worst difference", worst, "peak", max(map(abs, r)))
+          assert len(r) == len(m) and worst < 1e-3 and max(map(abs, r)) > 0.01
+          PY
+          pkill -f FFmpegForge.exe || true
+          test -n "$FINISHED"
 
       - name: Upload test evidence
         if: always()

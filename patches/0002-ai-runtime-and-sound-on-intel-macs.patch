@@ -1,0 +1,119 @@
+--- a/src/AiDenoise.cs
++++ b/src/AiDenoise.cs
+@@ -16,6 +16,9 @@
+         public const string ModelFile = "scunet_color_real_psnr.pth";
+         public const string ModelUrl = "https://github.com/cszn/KAIR/releases/download/v1.0/scunet_color_real_psnr.pth";
+         public const string UvZip = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip";
++        /// Intel Macs: one script installs or repairs the whole runtime (PyTorch 2.2.2, processor only).
++        public const string MacInstaller = "install_ai_runtime_macos.sh";
++        public static string TorchName { get { return AppPaths.IsMac ? "PyTorch (processor version, about 500 MB in all" : "PyTorch (CUDA, about 3 GB"; } }
+         public const string TorchIndex = "https://download.pytorch.org/whl/cu128";
+ 
+         public static string DefaultInstallDir
+@@ -132,13 +135,13 @@
+         /// Writes the helper scripts (embedded in FFmpegForge.exe) and the installation script.
+         public static string WriteInstaller(string root)
+         {
+-            return Installers.Prepare("install_ai_denoiser.bat", root);     // plain-text script from the installers folder
++            return Installers.Prepare(AppPaths.IsMac ? MacInstaller : "install_ai_denoiser.bat", root);     // plain-text script from the installers folder
+         }
+ 
+         /// One-time installation of spandrel (+ torchvision) into an existing AI Denoiser environment.
+         public static string WriteModelSupportInstaller(string root)
+         {
+-            return Installers.Prepare("install_model_support.bat", root);     // plain-text script from the installers folder
++            return Installers.Prepare(AppPaths.IsMac ? MacInstaller : "install_model_support.bat", root);     // plain-text script from the installers folder
+         }
+ 
+         /// Keeps the helper scripts of an existing installation up to date with this FFmpeg Forge version.
+--- a/src/ForgeStudio.cs
++++ b/src/ForgeStudio.cs
+@@ -88,7 +88,7 @@
+         public void Play(Stream s)
+         {
+ #if !FORGE_UNIX     // Linux and macOS packages: unix/forgenative.c has the same calls on top of ALSA and AudioQueue
+-            if (AppPaths.IsWindows)
++            if (AppPaths.IsWindows || AppPaths.IsMac)     // Intel Mac package: libforgesound.dylib, through FFmpegForge.exe.config
+ #endif
+             try { var f = new WF { tag = 1, ch = 2, rate = Rate, avg = Rate * 4, align = 4, bits = 16 }; if (waveOutOpen(out h, -1, ref f, IntPtr.Zero, IntPtr.Zero, 0) != 0) h = IntPtr.Zero; } catch { h = IntPtr.Zero; }
+             th = new Thread(() =>
+--- a/src/Installers.cs
++++ b/src/Installers.cs
+@@ -68,6 +68,15 @@
+         /// Runs a .bat installer in a visible console window: cmd.exe /c ""script" args".
+         public static Process RunBatch(string bat, string root, string args = null)
+         {
++            if (AppPaths.IsMac)
++            {
++                // Terminal shows the installation; this small waiting process ends with the result that the script writes
++                if (!bat.EndsWith(".sh", StringComparison.OrdinalIgnoreCase)) throw new PlatformNotSupportedException("this installer is for Windows only");
++                string wait = Path.Combine(root, "wait_for_installer.sh");
++                File.WriteAllText(wait, "#!/bin/bash\ncd \"$(dirname \"$0\")\" || exit 1\nrm -f .install-result\n/usr/bin/open -a Terminal \"$PWD/$1\" || exit 1\n" +
++                                        "while [ ! -s .install-result ]; do sleep 1; done\nexit \"$(cat .install-result)\"\n", new System.Text.UTF8Encoding(false));
++                return Process.Start(new ProcessStartInfo("/bin/bash", QuoteArg(wait) + " " + QuoteArg(Path.GetFileName(bat))) { WorkingDirectory = root, UseShellExecute = false });
++            }
+ #if FORGE_LEGACY
+             if (LegacyOs.Current != LegacyOs.Level.Modern)
+                 throw new InvalidOperationException("this installer needs Windows 10 or 11 (its Python / AI runtime does not run on " + LegacyOs.Name + ")");
+--- a/src/MainForm.cs
++++ b/src/MainForm.cs
+@@ -2701,7 +2701,7 @@
+ 
+         void InstallDnModelSupport()
+         {
+-            if (!WindowsOnly("The AI denoiser runtime")) return;
++            if (!AppPaths.IsMac && !WindowsOnly("The AI denoiser runtime")) return;
+             if (!AiDenoise.Ready) { OfferAiInstall(); return; }
+             string root = AiDenoise.Root;
+             if (MessageBox.Show(this,
+@@ -2721,10 +2721,10 @@
+ 
+         void OfferAiInstall()
+         {
+-            if (!WindowsOnly("The AI runtime")) return;
++            if (!AppPaths.IsMac && !WindowsOnly("The AI runtime")) return;
+             string root = AiDenoise.Root;
+             if (MessageBox.Show(this,
+-                "Install the AI Denoiser now?\n\nFFmpeg Forge downloads Python 3.12, PyTorch (CUDA, about 3 GB, downloaded once for all the engines) and the SCUNet model (72 MB, Apache-2.0) into:\n" + root +
++                "Install the AI Denoiser now?\n\nFFmpeg Forge downloads Python 3.12, " + AiDenoise.TorchName + ", downloaded once for all the engines) and the SCUNet model (72 MB, Apache-2.0) into:\n" + root +
+                 "\n\nA console window shows the progress. Without it, FFmpeg Forge uses its classic (non-AI) denoiser.",
+                 AppInfo.Name + " — AI Denoiser", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+             try
+@@ -4968,11 +4968,11 @@
+ 
+         void InstallCaiRuntime()
+         {
+-            if (!WindowsOnly("The Python / ONNX AI runtime")) return;
++            if (!AppPaths.IsMac && !WindowsOnly("The Python / ONNX AI runtime")) return;
+             string root = AiDenoise.Root;
+             bool full = !AiDenoise.Ready;
+             if (MessageBox.Show(this,
+-                (full ? "Install the AI runtime now?\n\nFFmpeg Forge downloads Python 3.12, PyTorch CUDA (about 3 GB, downloaded once for all the engines), ONNX Runtime GPU, spandrel and the SCUNet denoiser into:\n"
++                (full ? "Install the AI runtime now?\n\nFFmpeg Forge downloads Python 3.12, " + AiDenoise.TorchName + ", downloaded once for all the engines), ONNX Runtime, spandrel and the SCUNet denoiser into:\n"
+                       : "Install / repair the AI runtime (ONNX Runtime GPU, spandrel, torchvision) in:\n") + root +
+                 "\n\nA console window shows the progress.", AppInfo.Name + " — Python / ONNX AI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+             try
+--- a/src/ModelManager.cs
++++ b/src/ModelManager.cs
+@@ -201,7 +201,7 @@
+             var b2 = new FlatBtn("Folder") { Width = Theme.S(76), Height = Theme.S(34), Enabled = en.Folder != null && Directory.Exists(en.Folder) }; if (en.Included && ok) b1.Visible = false;
+             card.Resize += (s, e) => { b1.Location = new Point(card.Width - Theme.S(190), (card.Height - b1.Height) / 2); b2.Location = new Point(card.Width - Theme.S(84), (card.Height - b2.Height) / 2); card.Invalidate(); };
+             card.Controls.Add(b1); card.Controls.Add(b2);
+-            b2.Click += (s, e) => { try { Process.Start(AppPaths.IsWindows ? Installers.WindowsDir("explorer.exe") : "xdg-open", "\"" + en.Folder + "\""); } catch { } };
++            b2.Click += (s, e) => { try { Process.Start(AppPaths.IsWindows ? Installers.WindowsDir("explorer.exe") : AppPaths.IsMac ? "open" : "xdg-open", "\"" + en.Folder + "\""); } catch { } };
+             b1.Click += (s, e) =>
+             {
+                 if (!ok)
+--- a/src/Stems.cs
++++ b/src/Stems.cs
+@@ -20,8 +20,8 @@
+             error = null;
+             lock (gate)
+             {
+-                if (AiDenoise.Ready && AiDenoise.HasSpandrel) return true; if (!AppPaths.IsWindows) { error = AiUpscale.Missing(); return false; }
+-                if (!ask(what + " needs the AI runtime of FFmpeg Forge (Python and PyTorch), which is not installed yet.\n\nFFmpeg Forge can install it now in:\n" + AiDenoise.Root + "\n\nDownload: about 3 GB, once, for every AI tool. A console window shows the progress; close it when it says it is finished.\n\nInstall now?")) { error = "the AI runtime is not installed (installation declined)."; return false; }
++                if (AiDenoise.Ready && AiDenoise.HasSpandrel) return true; if (!AppPaths.IsWindows && !AppPaths.IsMac) { error = AiUpscale.Missing(); return false; }
++                if (!ask(what + " needs the AI runtime of FFmpeg Forge (Python and PyTorch), which is not installed yet.\n\nFFmpeg Forge can install it now in:\n" + AiDenoise.Root + "\n\nDownload: " + (AppPaths.IsMac ? "about 500 MB" : "about 3 GB") + ", once, for every AI tool. A console window shows the progress; close it when it says it is finished.\n\nInstall now?")) { error = "the AI runtime is not installed (installation declined)."; return false; }
+                 try
+                 {
+                     for (int i = 0; i < 2 && !(AiDenoise.Ready && AiDenoise.HasSpandrel); i++)

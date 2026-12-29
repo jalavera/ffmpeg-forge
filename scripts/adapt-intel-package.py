@@ -133,8 +133,9 @@ with a virtual display before it is published.
 CUDA, NVIDIA and Windows-only features remain unavailable as documented
 upstream. The downloader installs yt-dlp_macos and the x86_64 build of Deno.
 
-Upstream published 5.1 for Windows only (its own macOS edition stops at 5.0). FFmpegForge.exe and ForgeDownloader.exe
-are compiled from the 5.1 source (in Source) with one fix: the rounded cards no longer
+Upstream published 2027.0 for Windows only (its own macOS edition stops at 5.0). FFmpegForge.exe and ForgeDownloader.exe
+are compiled from the 2027.0 source (in Source) with small changes for Intel Macs: the
+AI runtime can be installed, the live sound works, and the rounded cards no longer
 use a window region, which made libgdiplus run out of memory and closed the program.
 The launcher and the .app wrappers come from the 4.2 macOS package.
 
@@ -143,9 +144,16 @@ only). They run on the processor: fine for pictures, very slow for videos. They 
 macOS 13.4 or newer. Their helper, winky/ForgeWinky, is compiled for Intel from
 Source/winkyhelper and uses ONNX Runtime 1.23.2 (Microsoft, MIT).
 
+OpenModelDB (664 models) and Stem Studio need the AI runtime (Python and PyTorch 2.2.2,
+the last version for Intel Macs; about 500 MB to download). FFmpeg Forge offers to
+install it in Terminal the first time, or run installers/install_ai_runtime_macos.sh.
+Everything stays in this folder (AI-Denoiser, AI-Shared, models). These tools also run
+on the processor: separating a song can take much longer than the song itself. Each
+model keeps the licence of its author; many are for non-commercial use only.
+
 Not available on macOS: Forge Player, forge-engine, dovi_tool and the AI engines that
-need Windows or an NVIDIA GPU. The changes are listed in RELEASE-NOTES-5.0.md and
-RELEASE-NOTES-5.1.md.
+need Windows or an NVIDIA GPU. The changes are listed in RELEASE-NOTES-5.0.md,
+RELEASE-NOTES-5.1.md and RELEASE-NOTES-2027.0.md.
 
 Upstream: https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop
 Release: @VERSION@
