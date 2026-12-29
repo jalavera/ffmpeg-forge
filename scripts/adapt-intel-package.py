@@ -128,19 +128,24 @@ First start:
 This is an experimental Intel adaptation, not an upstream-supported build.
 The bundled Mono framework is Intel x86_64. Windows Forms is forced onto the
 X11 backend. libgdiplus is built with MacPorts' +x11 variant and its MacPorts
-dylib dependencies are bundled. GUI startup still needs a real Intel Mac test.
-AI/CUDA, NVIDIA and Windows-only features remain unavailable as documented
+dylib dependencies are bundled. Each build is started on an Intel Mac runner
+with a virtual display before it is published.
+CUDA, NVIDIA and Windows-only features remain unavailable as documented
 upstream. The downloader installs yt-dlp_macos and the x86_64 build of Deno.
 
-Upstream published 4.3 for Windows only. FFmpegForge.exe and ForgeDownloader.exe
-are compiled from the 4.3 source (in Source) with one fix: the rounded cards no longer
+Upstream published 5.1 for Windows only (its own macOS edition stops at 5.0). FFmpegForge.exe and ForgeDownloader.exe
+are compiled from the 5.1 source (in Source) with one fix: the rounded cards no longer
 use a window region, which made libgdiplus run out of memory and closed the program.
 The launcher and the .app wrappers come from the 4.2 macOS package.
 
-New in 4.3 and usable here: Forge HQ and Forge 4KHQ encoding engines (CPU scaling).
-The new AI models (Kandinsky ImageSR, FlashVSR, ReCaVSR, ResolveNext
-Lite...) need Windows and mostly an NVIDIA GPU. The full list is in
-RELEASE-NOTES-4.3.md.
+Included AI models: WinkyUpscaler 2, Steppe 2.1 and MIRNet-v2 (non-commercial use
+only). They run on the processor: fine for pictures, very slow for videos. They need
+macOS 13.4 or newer. Their helper, winky/ForgeWinky, is compiled for Intel from
+Source/winkyhelper and uses ONNX Runtime 1.23.2 (Microsoft, MIT).
+
+Not available on macOS: Forge Player, forge-engine, dovi_tool and the AI engines that
+need Windows or an NVIDIA GPU. The changes are listed in RELEASE-NOTES-5.0.md and
+RELEASE-NOTES-5.1.md.
 
 Upstream: https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop
 Release: @VERSION@

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Assemble the macOS base package of FFmpeg Forge.
 
-Upstream published 4.3 for Windows x64 only. The program itself is the same
+Upstream published 5.1 for Windows x64 only. The program itself is the same
 AnyCPU C# assembly on every system and keeps its macOS code paths, so the base is:
-  - the two programs compiled from the 4.3 source (Source/build.sh);
-  - the portable data files and source of the 4.3 package;
+  - the two programs compiled from the 5.1 source (Source/build.sh);
+  - the portable data files and source of the 5.1 package;
+  - the included AI models, with a helper compiled for Intel and the Intel ONNX Runtime;
   - the macOS launcher and .app wrappers of the 4.2 Apple Silicon package.
 
-usage: prepare-base-package.py <4.3 dir> <4.2 macOS dir> <compiled dir> <output dir> <version>
+usage: prepare-base-package.py <5.1 dir> <4.2 macOS dir> <compiled dir> <output dir> <version>
+The compiled dir holds the two .exe files, ForgeWinky and libonnxruntime.dylib.
 """
 from pathlib import Path
 import plistlib
@@ -26,11 +28,17 @@ for name in ("FFmpegForge.exe", "ForgeDownloader.exe"):
     shutil.copy2(compiled / name, out / name)
 
 # Portable, platform-independent files (no Windows executables or .bat installers).
-for name in ("Pipelines", "Plugins", "models", "Source"):
+for name in ("Pipelines", "Plugins", "VE-presets", "models", "steppe", "mirnet", "Source"):
     shutil.copytree(windows / name, out / name)
 for name in ("portable.txt", "LICENSE-GPL-3.0.txt", "SECURITY.md", "SHADER_LICENSES.txt",
-             "THIRD-PARTY-NOTICES.txt", "RELEASE-NOTES-4.2.md", f"RELEASE-NOTES-{version}.md"):
+             "THIRD-PARTY-NOTICES.txt", "RELEASE-NOTES-5.0.md", f"RELEASE-NOTES-{version}.md"):
     shutil.copy2(windows / name, out / name)
+
+# WinkyUpscaler 2: models and licences of upstream, without the Windows binaries.
+shutil.copytree(windows / "winky", out / "winky", ignore=shutil.ignore_patterns("*.dll", "*.exe"))
+for name in ("ForgeWinky", "libonnxruntime.dylib"):
+    shutil.copy2(compiled / name, out / "winky" / name)
+    (out / "winky" / name).chmod(0o755)
 
 for name in ("FFmpeg Forge.app", "Forge Downloader.app"):
     shutil.copytree(mac / name, out / name)

@@ -1,19 +1,20 @@
 # FFmpeg Forge — macOS Intel
 
-Work in progress: prepare and validate an Intel (x86_64) macOS package based on the upstream FFmpeg Forge 4.3 source.
+Work in progress: prepare and validate an Intel (x86_64) macOS package based on the upstream FFmpeg Forge 5.1 source.
 
 ## Current investigation
 
-- Upstream release: [4.3](https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/tag/4.3), published for Windows x64 only.
-- Both programs are compiled here from the 4.3 source shipped inside `FFmpegForge-4.3-Portable-Windows-x64.rar`, with the fixes in `patches/`. The `4.3` git tag upstream still holds older sources (3.0.1.5), so it is not used.
-- The macOS launcher and `.app` wrappers come from `FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar`, the last macOS package upstream, and are adapted to Intel.
+- Upstream release: [5.1](https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/tag/5.1), published for Windows x64 only.
+- Both programs are compiled here from the 5.1 source shipped inside `FFmpegForge-5.1-Portable-Windows-x64.rar`, with the fixes in `patches/`.
+- The AI helper `ForgeWinky` is compiled for Intel and uses ONNX Runtime 1.23.2, the last version with an official Intel Mac library.
+- The macOS launcher and `.app` wrappers come from `FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar` and are adapted to Intel. The 5.0 macOS package of upstream uses a native arm64 runtime instead of Mono, so it is not used.
 - The upstream C# application targets .NET Framework 4.5 / C# 5 and is built as `AnyCPU`; the build script uses Mono reference assemblies.
 - The application source contains macOS-specific paths and platform detection. That is encouraging, but it does not prove that the published ARM64 package can be reproduced unchanged on Intel.
 - Native executables and libraries (FFmpeg, FFprobe, libmpv if bundled, and the Rust process engine if used) must be checked separately for x86_64 compatibility.
 
 ## Build
 
-The GitHub Actions workflow runs on an Intel macOS runner. It checks the hashes of the upstream packages, compiles the programs, bundles Mono, libgdiplus, FFmpeg and ffprobe, validates the package and uploads it as the artifact `FFmpegForge-4.3-bN-macOS-Intel-self-contained.7z` (N is the build number). The package is only uploaded if it starts and converts a clip on the runner.
+The GitHub Actions workflow runs on an Intel macOS runner. It checks the hashes of the upstream packages, compiles the programs, bundles Mono, libgdiplus, FFmpeg and ffprobe, and packs everything as one `.7z`. If the finished package starts, converts a clip and runs the AI models on the runner, it is published in [Releases](https://github.com/jalavera/ffmpeg-forge/releases).
 
 ## Target
 

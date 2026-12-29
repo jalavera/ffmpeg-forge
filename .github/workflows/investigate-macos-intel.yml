@@ -5,14 +5,16 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "**.md"
 
 permissions:
-  contents: read
+  contents: write   # creates the release
 
 env:
-  FORGE_VERSION: "4.3"
+  FORGE_VERSION: "5.1"
   # The run number tells successive builds of the same version apart.
-  PACKAGE: FFmpegForge-4.3-b${{ github.run_number }}-macOS-Intel-self-contained
+  PACKAGE: FFmpegForge-5.1-b${{ github.run_number }}-macOS-Intel-self-contained
 
 jobs:
   package:
@@ -32,15 +34,18 @@ jobs:
       - name: Download upstream app, Mono and MacPorts
         run: |
           set -euo pipefail
-          # 4.3 is published for Windows only: its package brings the source and data files.
+          # 5.1 is published for Windows only: its package brings the source and data files.
           # The macOS launcher and .app wrappers come from the 4.2 Apple Silicon package.
           BASE="https://github.com/Aaronstanley78/FFmpeg-Forge-Desktop/releases/download"
-          curl --fail --location --retry 3 "$BASE/4.3/FFmpegForge-4.3-Portable-Windows-x64.rar" -o /tmp/forge.rar
+          curl --fail --location --retry 3 "$BASE/5.1/FFmpegForge-5.1-Portable-Windows-x64.rar" -o /tmp/forge.rar
           curl --fail --location --retry 3 "$BASE/4.2/FFmpegForge-4.2-Portable-macOS-AppleSilicon.rar" -o /tmp/launcher.rar
           printf '%s  %s\n' \
-            4a7c2f8b2e73cbbd67512a4a384255aa01ab387855029e65f312d7d05adb8af3 /tmp/forge.rar \
+            aeaf2f1cce8698e4c3ec0eaa744d7e233d1d276c071b3c38ac67ad01b74e45a0 /tmp/forge.rar \
             7c1a300c8ef25003f431098fbc24486f8fb72741a4f7b906452f263b46667b63 /tmp/launcher.rar \
             | shasum -a 256 -c -
+          # Last ONNX Runtime with an official Intel Mac library.
+          curl --fail --location --retry 3 "https://registry.npmjs.org/onnxruntime-node/-/onnxruntime-node-1.23.2.tgz" -o /tmp/onnxruntime.tgz
+          echo "fe70e8de46560c57c2dfb7170770da32dbb21684504a5c904346c44a56e154f2  /tmp/onnxruntime.tgz" | shasum -a 256 -c -
           curl --fail --location --retry 3 "https://download.mono-project.com/archive/6.12.0/macos-10-universal/MonoFramework-MDK-6.12.0.206.macos10.xamarin.universal.pkg" -o /tmp/MonoFramework.pkg
           curl --fail --location --retry 3 "https://distfiles.macports.org/MacPorts/MacPorts-2.12.7-15-Sequoia.pkg" -o /tmp/MacPorts.pkg
           shasum -a 256 /tmp/MonoFramework.pkg /tmp/MacPorts.pkg
@@ -67,7 +72,12 @@ jobs:
           chmod -R u+w incoming/forge/FFmpeg/Source
           for p in patches/*.patch; do patch -p1 -d incoming/forge/FFmpeg/Source < "$p"; done
           bash incoming/forge/FFmpeg/Source/build.sh "$PWD/compiled/FFmpegForge.exe"
-          file compiled/FFmpegForge.exe compiled/ForgeDownloader.exe
+          # Helper of the included AI models.
+          clang++ -std=c++17 -O2 -arch x86_64 -mmacosx-version-min=13.4 incoming/forge/FFmpeg/Source/winkyhelper/ForgeWinky.cpp -o compiled/ForgeWinky
+          tar -xzf /tmp/onnxruntime.tgz -C /tmp package/bin/napi-v6/darwin/x64
+          cp /tmp/package/bin/napi-v6/darwin/x64/libonnxruntime.1.23.2.dylib compiled/libonnxruntime.dylib
+          file compiled/*
+          file compiled/libonnxruntime.dylib | grep x86_64
           python3 scripts/prepare-base-package.py incoming/forge/FFmpeg incoming/launcher/FFmpegForge compiled "dist/FFmpegForge-$FORGE_VERSION-macOS-Intel" "$FORGE_VERSION"
 
       - name: Install MacPorts and update ports tree
@@ -203,9 +213,9 @@ jobs:
           shasum -a 256 "$PACKAGE.7z"
 
       - name: Start the finished package and convert a clip
-        # The package is only uploaded when it really starts. Mono and MacPorts are moved
+        # The release is only published when it really starts. Mono and MacPorts are moved
         # away first, so nothing but the bundled runtime can be used.
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           brew install --cask xquartz
@@ -227,6 +237,17 @@ jobs:
           "$APP/FFmpegForge.command" --cli convert /tmp/clip.mp4 --format mkv --engine hq --size 640x480
           "$APP/Runtime/bin/ffprobe" -v error -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/clip.mkv | tee /tmp/evidence/clip.txt
           grep -q '640,480' /tmp/evidence/clip.txt
+
+          # Every included AI model enlarges one picture with the environment of the launcher.
+          "$APP/Runtime/bin/ffmpeg" -v error -i /tmp/clip.mp4 -frames:v 1 -s 160x120 -f rawvideo -pix_fmt rgb24 /tmp/in.rgb
+          upscale() {
+            DYLD_LIBRARY_PATH="$APP/Runtime/override" "$APP/winky/ForgeWinky" -w 160 -h 120 -device cpu "${@:2}" < /tmp/in.rgb > /tmp/out.rgb
+            test "$(stat -f %z /tmp/out.rgb)" = "$1"
+          }
+          upscale 230400 -model "$APP/winky/WinkyUpscaler2-Fast_x4_dynamic.onnx" -s 2
+          upscale 921600 -model "$APP/winky/WinkyUpscaler2-Detailed_x4_dynamic.onnx" -s 4
+          upscale 230400 -model "$APP/steppe/steppe_x2.onnx" -s 2 -up 2 -noise
+          upscale 57600 -model "$APP/mirnet/MIRNetv2-SR_x2.onnx" -s 1 -net 1
 
           "$APP/FFmpegForge.command" &
           FORGE=$!
@@ -254,10 +275,22 @@ jobs:
           path: /tmp/evidence
           if-no-files-found: ignore
 
-      - name: Upload self-contained Intel package
-        # archive: false uploads the 7z as it is, without wrapping it in a zip.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHA="$(shasum -a 256 "dist/$PACKAGE.7z" | cut -d' ' -f1)"
+          sed -e "s/@FILE@/$PACKAGE.7z/g" -e "s/@SHA@/$SHA/g" release-notes.md > /tmp/notes.md
+          gh release create "v$FORGE_VERSION-b${{ github.run_number }}" "dist/$PACKAGE.7z" \
+            --target "$GITHUB_SHA" --latest \
+            --title "FFmpeg Forge $FORGE_VERSION for macOS Intel (build ${{ github.run_number }})" \
+            --notes-file /tmp/notes.md
+
+      - name: Keep the package if the release could not be created
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           path: dist/${{ env.PACKAGE }}.7z
           archive: false
-          if-no-files-found: error
+          if-no-files-found: ignore

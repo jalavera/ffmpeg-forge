@@ -1,19 +1,20 @@
 --- a/src/Controls.cs
 +++ b/src/Controls.cs
-@@ -87,12 +87,29 @@
+@@ -88,13 +88,30 @@
          protected override void OnSizeChanged(EventArgs e)
          {
              base.OnSizeChanged(e);
--            if (Width > 2 && Height > 2)
+-            if (Border && Width > 2 && Height > 2)
 +            // macOS / Linux: libgdiplus turns a rounded region into a bitmap of at most 256 KB. A tall card exceeds it
 +            // and the next paint ends the program (OutOfMemory), so the corners are painted in OnPaint instead.
-+            if (AppPaths.IsWindows && Width > 2 && Height > 2)
-                 using (var p = Theme.Round(new RectangleF(0, 0, Width, Height), Theme.S(8))) Region = new Region(p);
++            if (AppPaths.IsWindows && Border && Width > 2 && Height > 2)
+                 using (var p = Theme.Round(new RectangleF(0, 0, Width, Height), Theme.S(5))) Region = new Region(p);
          }
          protected override void OnPaint(PaintEventArgs e)
          {
              base.OnPaint(e);
-+            if (!AppPaths.IsWindows && Parent != null && Width >= 4 && Height >= 4)
+             if (!Border || Width < 4 || Height < 4) return;
++            if (!AppPaths.IsWindows && Parent != null)
 +            {
 +                float k = Theme.S(8);
 +                using (var b = new SolidBrush(Parent.BackColor))
@@ -28,6 +29,6 @@
 +                            e.Graphics.FillPath(b, c);
 +                        }
 +            }
-             if (!Border || Width < 4 || Height < 4) return;
              var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
              using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Theme.S(8)))
+             using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
